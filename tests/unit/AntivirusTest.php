@@ -61,7 +61,8 @@ final class AntivirusTest extends AppTestCase
      */
     private function fakeClamd(string $answer): array
     {
-        $pair = stream_socket_pair(STREAM_PF_INET, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        // Windows solo admite pares de sockets TCP; Linux solo los de dominio Unix.
+        $pair = stream_socket_pair(DIRECTORY_SEPARATOR === '\\' ? STREAM_PF_INET : STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertNotFalse($pair);
         [$client, $server] = $pair;
         fwrite($server, $answer);

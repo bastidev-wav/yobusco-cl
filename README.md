@@ -117,7 +117,7 @@ Todas están documentadas en [`.env.example`](.env.example). **Nunca** subas `.e
 | `platform.apiRateLimitPerMinute` | Límite de la API pública por token (120) |
 | `platform.mailDriver` | `log` (guarda el HTML en `writable/mail/`) o `smtp` (+ `email.*`) |
 | `platform.smsDriver` | `log` (desarrollo). Para SMS real implementar `SmsGatewayInterface` |
-| `platform.storageDisk` | `local` (`writable/uploads`) |
+| `platform.storageDisk` | `local` (`writable/uploads`) o `s3` (bucket S3 o compatible; `storage.s3*`, ver `docs/OPERACION.md` §10) |
 | `payments.driver` | Lista de pasarelas habilitadas: `webpay,flow,mercadopago` (por defecto). Cada una se ofrece solo si tiene sus credenciales. `mock` (sandbox) solo fuera de producción |
 | `payments.webpay*` · `payments.flow*` · `payments.mercadopago*` | Credenciales y entorno de cada proveedor — ver `docs/PAGOS.md` §4 |
 | `payments.webhookSecret` | Secreto HMAC del webhook de la pasarela de prueba |
@@ -255,7 +255,7 @@ Resumen (detalle en [`docs/OPERACION.md`](docs/OPERACION.md)):
    */10 * * * * cd /ruta/yobusco && php spark app:maintenance
    ```
 8. `npm run build` en el servidor de *build* y desplegar `public/assets`.
-9. Respaldos diarios de la base y de `writable/uploads`.
+9. Respaldos diarios de la base y de los archivos subidos (`writable/uploads`, o el versionado del bucket si usas S3).
 
 ## 11. Estado y límites conocidos
 

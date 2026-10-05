@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Entities\MediaAsset;
+use App\Libraries\Storage\StorageException;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -40,9 +41,12 @@ class Media extends BaseController
             return $this->download($asset);
         }
 
-        $images = service('images');
-        $path   = $images->absolutePath($asset, $variant === 'download' ? 'large' : $variant);
-        if ($path === null) {
+        try {
+            $bytes = service('images')->read($asset, $variant === 'download' ? 'large' : $variant);
+        } catch (StorageException $e) {
+            return $this->storageUnavailable($e);
+        }
+        if ($bytes === null) {
             // Variante aún no generada (cola asíncrona): el cliente reintenta.
             return $this->response->setStatusCode(404)->setHeader('Retry-After', '2')->setBody('Procesando');
         }
@@ -65,7 +69,7 @@ class Media extends BaseController
             return $this->response->setStatusCode(304);
         }
 
-        return $this->response->setContentType($mime)->setBody((string) file_get_contents($path));
+        return $this->response->setContentType($mime, '')->setBody($bytes);
     }
 
     /** @return 'public'|'private'|null */
@@ -139,8 +143,12 @@ class Media extends BaseController
 
     private function download(MediaAsset $asset): ResponseInterface
     {
-        $path = service('images')->absolutePath($asset, 'original');
-        if ($path === null) {
+        try {
+            $bytes = service('images')->read($asset, 'original');
+        } catch (StorageException $e) {
+            return $this->storageUnavailable($e);
+        }
+        if ($bytes === null) {
             throw PageNotFoundException::forPageNotFound();
         }
 
@@ -148,6 +156,14 @@ class Media extends BaseController
 
         return $this->response->setHeader('X-Content-Type-Options', 'nosniff')->setHeader('Cache-Control', 'private, no-store')
             ->setContentType($asset->mime, '')->setHeader('Content-Disposition', 'attachment; filename="' . addslashes($name) . '"')
-            ->setBody((string) file_get_contents($path));
+            ->setBody($bytes);
+    }
+
+    /** El disco (p. ej. S3) no responde: no es un 404, el cliente puede reintentar. */
+    private function storageUnavailable(StorageException $e): ResponseInterface
+    {
+        log_message('error', 'Almacenamiento no disponible al servir un archivo: ' . $e->getMessage());
+
+        return $this->response->setStatusCode(503)->setHeader('Retry-After', '5')->setHeader('Cache-Control', 'no-store')->setBody('Almacenamiento no disponible');
     }
 }

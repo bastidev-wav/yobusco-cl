@@ -9,6 +9,8 @@ use App\Entities\MediaAsset;
 use App\Jobs\ResizeImageJob;
 use App\Libraries\ExifOrientation;
 use App\Libraries\ImageHash;
+use App\Libraries\Storage\StorageDisk;
+use App\Libraries\Storage\StorageException;
 use App\Libraries\Text;
 use App\Models\ListingImageModel;
 use App\Models\MediaAssetModel;
@@ -21,7 +23,8 @@ use Throwable;
  * Subida, validación, procesamiento y gestión de imágenes y adjuntos.
  *
  * Seguridad:
- *  - Los originales se guardan en `writable/uploads/originals` (fuera de `public/`).
+ *  - Los archivos se guardan en un disco (`local`: `writable/uploads`, fuera de `public/`; o `s3`: bucket privado), ver
+ *    App\Libraries\Storage. Cada medio recuerda su disco en `media_assets.disk`.
  *  - Se valida el MIME REAL (finfo), la extensión, el peso, las dimensiones y que el
  *    contenido sea decodificable; luego se RE-CODIFICA (descarta EXIF/GPS y cargas ocultas).
  *  - Se sirven solo variantes procesadas, a través de MediaController (control de acceso).
@@ -79,6 +82,8 @@ class ImageService
         $previousLimit = ini_get('memory_limit');
         @ini_set('memory_limit', '768M');
 
+        $tmp = $this->tempFile();
+
         try {
             $image = @imagecreatefromstring($bytes);
             if (! $image instanceof GdImage) {
@@ -99,21 +104,28 @@ class ImageService
             $hasAlpha = $info['mime'] === 'image/png' || $info['mime'] === 'image/webp' || $info['mime'] === 'image/gif';
             $ext      = $hasAlpha ? 'png' : 'jpg';
             $relative = 'originals/' . date('Y/m') . '/' . $uuid . '.' . $ext;
-            $absolute = $this->root() . $relative;
-            $this->ensureDir(dirname($absolute));
 
             if ($hasAlpha) {
                 imagesavealpha($image, true);
-                imagepng($image, $absolute, 6);
+                imagepng($image, $tmp, 6);
             } else {
-                imagejpeg($image, $absolute, 92);
+                imagejpeg($image, $tmp, 92);
             }
             imagedestroy($image);
+
+            $stored = (int) filesize($tmp);
+            $disk   = service('storage')->default();
+            $disk->put($relative, $tmp, $hasAlpha ? 'image/png' : 'image/jpeg');
+        } catch (StorageException $e) {
+            log_message('error', 'Almacenamiento no disponible al subir una imagen: ' . $e->getMessage());
+
+            return ['ok' => false, 'error' => 'No pudimos guardar la imagen. Intenta de nuevo en unos minutos.'];
         } catch (Throwable $e) {
             log_message('error', 'Error procesando imagen: ' . $e->getMessage());
 
             return ['ok' => false, 'error' => 'No pudimos procesar la imagen. Intenta con otra.'];
         } finally {
+            @unlink($tmp);
             if ($previousLimit !== false) {
                 @ini_set('memory_limit', (string) $previousLimit);
             }
@@ -123,8 +135,8 @@ class ImageService
             'uuid' => $uuid, 'owner_user_id' => $userId, 'kind' => 'image', 'context' => $context,
             'original_name' => mb_substr($this->safeName($file->getClientName()), 0, 255),
             'mime' => $hasAlpha ? 'image/png' : 'image/jpeg', 'extension' => $ext,
-            'bytes' => (int) filesize($absolute), 'width' => $width, 'height' => $height,
-            'sha256' => $sha, 'phash' => $phash, 'disk' => 'local', 'original_path' => $relative,
+            'bytes' => $stored, 'width' => $width, 'height' => $height,
+            'sha256' => $sha, 'phash' => $phash, 'disk' => $disk->name(), 'original_path' => $relative,
             'moderation_status' => 'pending',
         ], true);
 
@@ -142,16 +154,21 @@ class ImageService
      */
     public function processVariants(MediaAsset $asset): bool
     {
-        $source = $this->absolutePath($asset, 'original');
-        if ($source === null || ! is_file($source)) {
+        // Si el disco falla lanza StorageException: el trabajo se reintenta (no se confunde con «no hay original»).
+        $disk   = $this->diskFor($asset);
+        $source = $this->keyFor($asset, 'original');
+        $bytes  = $source === null ? null : $disk->get($source);
+        if ($bytes === null) {
             return false;
         }
 
         $previousLimit = ini_get('memory_limit');
         @ini_set('memory_limit', '768M');
 
+        $tmp = $this->tempFile();
+
         try {
-            $image = @imagecreatefromstring((string) file_get_contents($source));
+            $image = @imagecreatefromstring($bytes);
             if (! $image instanceof GdImage) {
                 return false;
             }
@@ -163,14 +180,14 @@ class ImageService
 
             foreach ($config->imageVariants as $variant => $maxSide) {
                 $relative = $base . '/' . $asset->uuid . '_' . $variant . '.' . $format;
-                $target   = $this->root() . $relative;
-                $this->ensureDir(dirname($target));
-                $this->writeVariant($image, $maxSide, $target, $format, $config->imageQuality);
+                $this->writeVariant($image, $maxSide, $tmp, $format, $config->imageQuality);
+                $disk->put($relative, $tmp, 'image/' . $format);
                 $columns[$variant . '_path'] = $relative;
             }
 
             imagedestroy($image);
         } finally {
+            @unlink($tmp);
             if ($previousLimit !== false) {
                 @ini_set('memory_limit', (string) $previousLimit);
             }
@@ -213,25 +230,28 @@ class ImageService
 
         $uuid     = Text::uuid();
         $relative = 'files/' . date('Y/m') . '/' . $uuid . '.' . $ext;
-        $absolute = $this->root() . $relative;
-        $this->ensureDir(dirname($absolute));
 
-        if (! @copy($file->getTempName(), $absolute)) {
-            return ['ok' => false, 'error' => 'No pudimos guardar el archivo.'];
+        try {
+            $disk = service('storage')->default();
+            $disk->put($relative, $file->getTempName(), $mime);
+        } catch (StorageException $e) {
+            log_message('error', 'Almacenamiento no disponible al subir un archivo: ' . $e->getMessage());
+
+            return ['ok' => false, 'error' => 'No pudimos guardar el archivo. Intenta de nuevo en unos minutos.'];
         }
 
         $id = model(MediaAssetModel::class)->insert([
             'uuid' => $uuid, 'owner_user_id' => $userId, 'kind' => 'file', 'context' => $context,
             'original_name' => mb_substr($this->safeName($file->getClientName()), 0, 255),
-            'mime' => $mime, 'extension' => $ext, 'bytes' => (int) filesize($absolute), 'sha256' => hash_file('sha256', $absolute),
-            'disk' => 'local', 'original_path' => $relative,
+            'mime' => $mime, 'extension' => $ext, 'bytes' => (int) filesize($file->getTempName()), 'sha256' => hash_file('sha256', $file->getTempName()),
+            'disk' => $disk->name(), 'original_path' => $relative,
             'moderation_status' => 'safe',
             'moderation_flags' => [$this->lastScanFlag],
             'moderated_at' => now_db(),
         ], true);
 
         if ($id === false || (int) $id === 0) {
-            @unlink($absolute);
+            $this->discard($disk, [$relative]);
             log_message('error', 'No se pudo registrar el archivo subido (contexto ' . $context . ').');
 
             return ['ok' => false, 'error' => 'No pudimos registrar el archivo.'];
@@ -389,7 +409,14 @@ class ImageService
     // Rutas y borrado
     // ------------------------------------------------------------------
 
-    public function absolutePath(MediaAsset $asset, string $variant = 'large'): ?string
+    /** Disco donde quedó guardado el medio (media_assets.disk). */
+    public function diskFor(MediaAsset $asset): StorageDisk
+    {
+        return service('storage')->disk((string) ($asset->raw('disk') ?: 'local'));
+    }
+
+    /** Clave del archivo de una variante en su disco, o null si esa variante aún no existe. */
+    public function keyFor(MediaAsset $asset, string $variant = 'large'): ?string
     {
         $column = match ($variant) {
             'original' => 'original_path',
@@ -399,31 +426,58 @@ class ImageService
             default    => null,
         };
 
-        if ($column === null) {
-            return null;
-        }
+        $key = $column === null ? null : $asset->raw($column);
 
-        $relative = $asset->raw($column);
-        if (empty($relative)) {
-            return null;
-        }
+        return empty($key) ? null : (string) $key;
+    }
 
-        $path = $this->root() . $relative;
+    /**
+     * Contenido de una variante, o null si no existe (todavía).
+     *
+     * @throws StorageException si el disco no responde
+     */
+    public function read(MediaAsset $asset, string $variant = 'large'): ?string
+    {
+        $key = $this->keyFor($asset, $variant);
 
-        return is_file($path) ? $path : null;
+        return $key === null ? null : $this->diskFor($asset)->get($key);
+    }
+
+    /**
+     * Ejecuta $callback con la ruta de una copia local de la variante (antivirus, moderación). null si no existe.
+     *
+     * @template T
+     *
+     * @param callable(string): T $callback
+     *
+     * @return T|null
+     */
+    public function withLocalFile(MediaAsset $asset, string $variant, callable $callback): mixed
+    {
+        $key = $this->keyFor($asset, $variant);
+
+        return $key === null ? null : $this->diskFor($asset)->withLocalFile($key, $callback);
     }
 
     /** Elimina archivos y marca el medio como borrado (el hash bloqueado se conserva). */
     public function deleteAsset(MediaAsset $asset): void
     {
+        $keys = [];
         foreach (['original_path', 'large_path', 'medium_path', 'thumb_path'] as $column) {
-            $relative = $asset->raw($column);
-            if (! empty($relative) && is_file($this->root() . $relative)) {
-                @unlink($this->root() . $relative);
+            if (! empty($asset->raw($column))) {
+                $keys[] = (string) $asset->raw($column);
             }
         }
 
-        model(MediaAssetModel::class)->update($asset->id, [
+        try {
+            $this->discard($this->diskFor($asset), $keys);
+        } catch (StorageException $e) {
+            log_message('error', "No se pudo acceder al disco del medio #{$asset->id}: " . $e->getMessage());
+        }
+
+        // Con el constructor de consultas: `deleted_at` no está entre los campos que el modelo deja modificar, y con
+        // model()->update() el borrado lógico no se registraba (las rutas quedaban en null pero el medio seguía «vivo»).
+        db_connect()->table('media_assets')->where('id', $asset->id)->update([
             'original_path' => null, 'large_path' => null, 'medium_path' => null, 'thumb_path' => null, 'deleted_at' => now_db(),
         ]);
     }
@@ -435,11 +489,6 @@ class ImageService
         foreach ($assets as $asset) {
             $this->deleteAsset($asset);
         }
-    }
-
-    public function root(): string
-    {
-        return WRITEPATH . 'uploads' . DIRECTORY_SEPARATOR;
     }
 
     // ------------------------------------------------------------------
@@ -528,10 +577,30 @@ class ImageService
         return $name !== '' ? $name : 'archivo';
     }
 
-    private function ensureDir(string $dir): void
+    private function tempFile(): string
     {
-        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
-            throw new \RuntimeException('No se pudo crear el directorio de almacenamiento.');
+        $path = tempnam(sys_get_temp_dir(), 'yb-img-');
+        if ($path === false) {
+            throw new \RuntimeException('No se pudo crear un archivo temporal.');
+        }
+
+        return $path;
+    }
+
+    /**
+     * Borra archivos del disco sin interrumpir el flujo: si el disco falla se deja constancia con la clave para
+     * poder limpiarla después (un archivo huérfano no es grave; un error 500 al borrar una foto sí lo es).
+     *
+     * @param list<string> $keys
+     */
+    private function discard(StorageDisk $disk, array $keys): void
+    {
+        foreach ($keys as $key) {
+            try {
+                $disk->delete($key);
+            } catch (StorageException $e) {
+                log_message('warning', "No se pudo borrar {$disk->name()}:{$key} ({$e->getMessage()}); queda huérfano.");
+            }
         }
     }
 

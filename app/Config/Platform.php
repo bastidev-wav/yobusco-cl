@@ -42,7 +42,7 @@ class Platform extends BaseConfig
     public string $mailDriver = 'log';
     /** log (desarrollo) | proveedor real */
     public string $smsDriver = 'log';
-    /** local */
+    /** Disco de las subidas NUEVAS: local (writable/uploads) | s3 (credenciales en Config\Storage / `.env`: storage.s3*). */
     public string $storageDisk = 'local';
 
     // ---- Autenticación -----------------------------------------------------

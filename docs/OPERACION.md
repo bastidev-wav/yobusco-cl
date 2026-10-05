@@ -13,8 +13,8 @@ Guía para desplegar y mantener YoBusco.cl. Complementa el [`README`](../README.
    Opcionales: app:chat-server (WebSocket) · Meilisearch · ClamAV (clamd)  → ver INTEGRACIONES.md
 ```
 
-- Un solo servidor basta para empezar. Escala separando base de datos, `writable/uploads` (almacenamiento
-  compartido u objeto) y sesiones/caché (Redis).
+- Un solo servidor basta para empezar. Escala separando base de datos, archivos subidos (disco S3: ver §10) y
+  sesiones/caché (Redis).
 - **Solo `public/` debe ser accesible por web.** `app/`, `vendor/`, `writable/`, `.env` y `tests/` nunca.
 
 ## 2. Servidor
@@ -229,7 +229,7 @@ termina con código de error (útil para alertas).
 | Qué | Cómo | Frecuencia |
 |---|---|---|
 | Base de datos | `mysqldump --single-transaction --routines yobusco \| gzip` | Diario + antes de cada despliegue |
-| Archivos subidos | `rsync`/snapshot de `writable/uploads` | Diario |
+| Archivos subidos | `rsync`/snapshot de `writable/uploads` (con disco S3: versionado del bucket, ver §10) | Diario |
 | Secretos | `.env` (en un gestor de secretos), en especial `encryption.key` y `platform.rutPepper` | Al cambiarlos |
 
 - **Sin `encryption.key` no se pueden descifrar los RUT**, y sin `platform.rutPepper` se pierde la detección de RUT
@@ -278,7 +278,83 @@ platform.mapTileAttribution = '&copy; <a href="https://www.maptiler.com/copyrigh
   subdominio). Si cambias de proveedor no hay que tocar nada más.
 - Los mapas usan Leaflet (teselas *raster* de 256 px). Estilos vectoriales (MapLibre) no están soportados.
 
-## 10. Checklist de seguridad antes de abrir al público
+## 10. Almacenamiento de archivos (disco local o S3)
+
+Las fotos, los adjuntos y los PDF de boletas/facturas se guardan en un **disco**. Por defecto es `local`
+(`writable/uploads`, fuera de `public/`), suficiente para un solo servidor. Para varios servidores, para delegar la
+durabilidad y los respaldos, o para poner un CDN delante, usa un **bucket S3 o compatible** (Amazon S3, Cloudflare R2,
+Backblaze B2, DigitalOcean Spaces, Wasabi, MinIO…). Qué disco recibe las subidas **nuevas** lo decide
+`platform.storageDisk`; cada archivo recuerda dónde quedó (`media_assets.disk`), así que ambos discos pueden convivir
+mientras migras.
+
+```ini
+# Amazon S3 (URL de host virtual: bucket.s3.REGION.amazonaws.com)
+storage.s3Bucket = yobusco-prod
+storage.s3Region = sa-east-1
+storage.s3AccessKey = AKIA...
+storage.s3SecretKey = ...
+# Si compartes el bucket entre ambientes:
+# storage.s3Prefix = produccion/
+# Cifrado en reposo (algunos proveedores ya cifran siempre y no lo aceptan):
+# storage.s3ServerSideEncryption = AES256
+
+# Otro proveedor: agrega su endpoint (usa URL de ruta: https://endpoint/bucket/clave)
+# Cloudflare R2 (región: auto):
+# storage.s3Endpoint = https://CUENTA.r2.cloudflarestorage.com
+# Backblaze B2:
+# storage.s3Endpoint = https://s3.us-west-004.backblazeb2.com
+# MinIO:
+# storage.s3Endpoint = http://minio:9000
+
+# Actívalo DESPUÉS de probar y migrar (ver abajo)
+platform.storageDisk = s3
+```
+
+**El bucket debe ser privado** (activa «bloquear todo el acceso público»): los archivos se entregan a través de la
+aplicación (`/media/...`), que valida quién puede verlos (documentos de identidad, tributarios, chats…). Crea un usuario
+de acceso **solo para este bucket**. En AWS, su política IAM necesita:
+
+```json
+{ "Version": "2012-10-17", "Statement": [
+  { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::yobusco-prod/*" },
+  { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::yobusco-prod" }
+] }
+```
+
+`s3:ListBucket` hace que S3 responda *404* (y no *403*) cuando un archivo no existe; sin él, una foto que todavía no
+terminó de procesarse se vería como un error de permisos.
+
+**Poner en marcha, en este orden:**
+
+1. `php spark app:storage-check --disk s3` → debe mostrar ✔ escritura, lectura y borrado. Si falla, el mensaje trae el
+   código de S3 (`AccessDenied`, `SignatureDoesNotMatch`, `NoSuchBucket`…).
+2. `php spark app:storage-migrate --to s3 --dry-run` → cuántos medios y MB se moverían (no cambia nada).
+3. `php spark app:storage-migrate --to s3` → copia todo a S3 y recién entonces cambia el disco de cada medio. El
+   origen **se conserva**; es seguro repetirlo y retomarlo si se interrumpe.
+4. `platform.storageDisk = s3` en `.env` (las subidas nuevas ya van a S3).
+5. Comprueba el sitio (fotos de publicaciones, adjuntos de un chat, un PDF de factura). Cuando estés conforme,
+   `php spark app:storage-migrate --to s3 --delete-source` libera `writable/uploads` (solo borra lo ya copiado).
+
+Para volver atrás: `php spark app:storage-migrate --to local` (con `platform.storageDisk = local`).
+
+**Qué hay que saber:**
+
+- Las imágenes se sirven *a través de PHP* (`Cache-Control: public, max-age=31536000, immutable` en las públicas).
+  Con tráfico real pon un **CDN delante de `/media/`** (Cloudflare, etc.): así S3 y PHP reciben una fracción de las
+  visitas. Si S3 no responde, `/media/...` entrega **503** con `Retry-After` (no 404) y el navegador reintenta.
+- Si S3 está caído al subir, el usuario ve «No pudimos guardar la imagen. Intenta de nuevo en unos minutos» y no
+  queda registro a medias. Si cae mientras se generan las variantes, el trabajo de la cola se reintenta solo.
+- Borrar una foto con S3 caído **no** falla para el usuario: el medio queda borrado y el archivo huérfano se anota en el
+  log (`queda huérfano`). `scripts/uploads-orphans.php` revisa solo el disco local; en S3 puedes usar una regla de
+  ciclo de vida o comparar el log.
+- Los archivos viajan enteros por memoria (límites: fotos `platform.imageMaxBytes`, adjuntos `platform.fileMaxBytes`).
+- **Respaldos**: en S3 activa el *versionado* del bucket (y, si quieres, replicación a otra región); no hace falta
+  `rsync`. La base de datos se respalda aparte como siempre.
+- **Qué está probado**: la firma contra los ejemplos oficiales de AWS, todas las operaciones contra un S3 simulado
+  (en memoria y por HTTP real) y los flujos completos (subir, procesar, moderar, servir, borrar, migrar). **No** contra una
+  cuenta real de AWS/R2/B2: por eso el paso 1 existe. Úsalo siempre antes de activar `s3`.
+
+## 11. Checklist de seguridad antes de abrir al público
 
 - [ ] `CI_ENVIRONMENT = production`, HTTPS forzado, `cookie.secure = true`
 - [ ] Solo `public/` expuesto; `.env` fuera del alcance web (`curl https://dominio/.env` → 404)
@@ -295,7 +371,8 @@ platform.mapTileAttribution = '&copy; <a href="https://www.maptiler.com/copyrigh
       ClamAV, moderación externa, IA): ver `INTEGRACIONES.md`
 - [ ] Si activas un proveedor externo de imágenes o la IA, mencionarlo en la política de privacidad
 - [ ] `robots.txt` correcto (`https://dominio/robots.txt` no debe bloquear todo en producción)
-- [ ] Respaldos automáticos y restauración probada (incluye `writable/uploads`: ahí viven los PDF de boletas y facturas)
+- [ ] Respaldos automáticos y restauración probada (incluye `writable/uploads`, o el versionado del bucket S3: ahí viven los PDF de boletas y facturas)
+- [ ] Si usas S3: bucket **privado**, usuario de acceso solo a ese bucket y `php spark app:storage-check --disk s3` en verde (§10)
 - [ ] Datos del emisor completos en Admin ► Configuración ► Facturación (SII) y flujo de emisión probado con tu contador (`docs/FACTURACION.md`)
 - [ ] Proxies de confianza (`proxyIPs`) configurados si hay CDN/balanceador
 - [ ] Login social: URIs de redirección de producción registradas en Google/Facebook
@@ -303,7 +380,7 @@ platform.mapTileAttribution = '&copy; <a href="https://www.maptiler.com/copyrigh
       una base y no constituyen asesoría legal**; aplican la normativa chilena de datos personales (Ley 19.628 y la
       nueva Ley 21.719) y la Ley del Consumidor
 
-## 11. Problemas frecuentes
+## 12. Problemas frecuentes
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|

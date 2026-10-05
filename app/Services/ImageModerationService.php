@@ -68,11 +68,16 @@ class ImageModerationService
      */
     public function moderate(MediaAsset $asset): ImageModerationResult
     {
-        $path   = service('images')->absolutePath($asset, 'large') ?? service('images')->absolutePath($asset, 'original');
-        $result = $this->analyze((string) $path, [
+        $meta = [
             'id' => $asset->id, 'owner_id' => $asset->owner_user_id, 'sha256' => $asset->sha256, 'phash' => $asset->phash,
             'width' => $asset->width, 'height' => $asset->height, 'mime' => $asset->mime, 'bytes' => $asset->bytes, 'context' => $asset->context,
-        ]);
+        ];
+
+        // Los proveedores leen un archivo del disco: con almacenamiento remoto se trabaja con una copia temporal.
+        $images = service('images');
+        $result = $images->withLocalFile($asset, 'large', fn (string $path) => $this->analyze($path, $meta))
+            ?? $images->withLocalFile($asset, 'original', fn (string $path) => $this->analyze($path, $meta))
+            ?? $this->analyze('', $meta);
 
         $this->apply($asset, $result);
 

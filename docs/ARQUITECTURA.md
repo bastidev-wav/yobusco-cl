@@ -55,6 +55,7 @@ de **interfaces**, para cambiar de proveedor sin tocar el resto.
 | Búsqueda | `SearchService`, `SearchIntentService`, `Search/*` | FULLTEXT (por defecto) o Meilisearch + interpretación de intención por reglas |
 | Matching | `MatchingService`, `MatchListingJob` | Cruza solicitudes con ofertas y avisa a quien corresponde |
 | Imágenes | `ImageService`, `ImageModerationService`, `Moderation/Image/*`, `Antivirus/*`, `LocalUpload` | Recodificación GD, variantes WebP, moderación en cola (local + Rekognition/Vision), antivirus ClamAV |
+| Almacenamiento | `Libraries/Storage/*` (`StorageDisk`, `LocalDisk`, `S3Disk`, `StorageManager`), `Config\Storage`, comandos `app:storage-check` y `app:storage-migrate` | Los archivos viven en un disco (`local` o `s3`, sin SDK, firma SigV4 propia); cada medio guarda su disco en `media_assets.disk`; ver `OPERACION.md` §10 |
 | Moderación | `TextModerationService`, `FraudDetectionService`, `ModerationService`, `ReportService` | Texto + antifraude + cola de revisión + apelaciones |
 | Mensajería | `ChatService`, `Libraries/Realtime/*`, `Libraries/WebSocket/*` | Conversaciones por publicación, adjuntos, bloqueo de usuarios, antifraude en mensajes; avisos en tiempo real por WebSocket (§10) |
 | Cotizaciones y operaciones | `QuoteService`, `DealService`, `ReviewService` | Comparar/aceptar/rechazar cotizaciones; cerrar operación; reseñas bidireccionales |

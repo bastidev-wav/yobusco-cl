@@ -39,7 +39,7 @@ abstract class AppTestCase extends CIUnitTestCase
     private static bool $booted = false;
 
     /** @var list<MediaAsset> imágenes creadas por el test (sus archivos se borran al terminar) */
-    private array $createdAssets = [];
+    protected array $createdAssets = [];
 
     public static function setUpBeforeClass(): void
     {

@@ -150,6 +150,11 @@ class Services extends BaseService
     {
         return $getShared ? static::getSharedInstance('images') : new \App\Services\ImageService();
     }
+    /** Discos de almacenamiento de archivos subidos (local, S3). */
+    public static function storage(bool $getShared = true): \App\Libraries\Storage\StorageManager
+    {
+        return $getShared ? static::getSharedInstance('storage') : new \App\Libraries\Storage\StorageManager();
+    }
     public static function moderation(bool $getShared = true): \App\Services\ModerationService
     {
         return $getShared ? static::getSharedInstance('moderation') : new \App\Services\ModerationService();
