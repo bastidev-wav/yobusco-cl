@@ -1,0 +1,133 @@
+name: CI
+
+# Corre las pruebas en cada cambio. El repositorio es privado: los minutos de Actions salen de la cuenta.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Pruebas (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.5']
+
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: yobusco_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: intl, mbstring, mysqli, gd, curl, openssl, fileinfo, sodium
+          coverage: none
+          tools: composer:v2
+
+      - name: Dependencias de PHP (con caché)
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php${{ matrix.php }}-
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: .env de pruebas (claves aleatorias, base del servicio)
+        run: |
+          {
+            echo "CI_ENVIRONMENT = testing"
+            echo "app.baseURL = 'http://example.com/'"
+            for group in default tests; do
+              echo "database.${group}.hostname = 127.0.0.1"
+              echo "database.${group}.database = yobusco_test"
+              echo "database.${group}.username = root"
+              echo "database.${group}.password = root"
+              echo "database.${group}.DBDriver = MySQLi"
+              echo "database.${group}.DBPrefix ="
+              echo "database.${group}.DBCollat = utf8mb4_unicode_ci"
+              echo "database.${group}.charset = utf8mb4"
+              echo "database.${group}.port = 3306"
+            done
+            echo "encryption.key = hex2bin:$(openssl rand -hex 32)"
+            echo "platform.rutPepper = $(openssl rand -hex 32)"
+          } > .env
+
+      - name: Versión de la base de datos
+        run: mysql -h 127.0.0.1 -uroot -proot -e "SELECT VERSION()"
+
+      - name: Pruebas
+        run: vendor/bin/phpunit --testdox-summary --colors=never
+
+  frontend:
+    name: Front (CSS y JavaScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Compilar Tailwind y copiar las librerías de front
+        run: npm run build
+
+      - name: Sintaxis de los JavaScript propios
+        run: |
+          for f in public/assets/js/*.js; do
+            node --check "$f" && echo "ok  $f"
+          done
+
+  security:
+    name: Dependencias con vulnerabilidades conocidas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+
+      - name: Composer
+        run: composer audit --locked --no-interaction
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: npm (solo las de producción del front)
+        run: npm audit --omit=dev --audit-level=high
