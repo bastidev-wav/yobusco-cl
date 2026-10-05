@@ -1,0 +1,54 @@
+#-------------------------
+# Entorno y secretos
+#-------------------------
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+
+#-------------------------
+# Dependencias y compilados
+#-------------------------
+/vendor/
+/node_modules/
+/public/assets/css/app.css
+/public/assets/vendor/
+npm-debug.log*
+
+#-------------------------
+# Datos generados en tiempo de ejecución (nunca se versionan)
+#-------------------------
+/writable/cache/*
+/writable/debugbar/*
+/writable/logs/*
+/writable/session/*
+/writable/uploads/*
+/writable/mail/*
+/writable/exports/*
+!/writable/*/index.html
+
+#-------------------------
+# Pruebas y cobertura
+#-------------------------
+/build/
+/coverage/
+/tests/coverage*
+.phpunit.result.cache
+.phpunit.cache/
+
+#-------------------------
+# Herramientas y sistema operativo
+#-------------------------
+.idea/
+.vscode/
+*.swp
+*.sublime-workspace
+.claude/settings.local.json
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

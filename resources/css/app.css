@@ -1,0 +1,235 @@
+/*
+ * YoBusco — sistema de diseño (Tailwind CSS v4).
+ *
+ * TODOS los colores viven aquí como tokens. Las vistas usan clases semánticas
+ * (bg-surface, text-fg, text-muted, border-line, bg-brand...) y nunca colores sueltos.
+ * El color de marca puede sobrescribirse desde Admin > Configuración inyectando
+ * --brand / --brand-hover / --brand-ink / --brand-soft en :root (ver layouts/main.php).
+ *
+ * Compilar:  npm run build   (o `npm run dev` para modo watch)
+ */
+@import "tailwindcss";
+
+@source "../../app/Views";
+@source "../js";
+@source "../../public/assets/js";
+
+/* El modo oscuro se controla con la clase .dark en <html> (claro | oscuro | sistema). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---- Tipografía autoalojada (Inter Variable) -------------------------------- */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ---- Tokens: modo claro (por defecto) --------------------------------------- */
+:root {
+  --brand: #ff8800;
+  --brand-hover: #e67a00;
+  --brand-ink: #a85600;   /* naranja legible como TEXTO sobre fondo claro (AA) */
+  --brand-soft: #fff1de;
+  --on-brand: #1a0f00;    /* texto sobre el naranja: contraste AAA */
+
+  --page: #faf9f7;
+  --surface: #ffffff;
+  --surface-2: #f4f2ee;
+  --fg: #1c1917;
+  --muted: #5f6672;
+  --line: #e6e2db;
+  --line-strong: #cfc9bf;
+
+  --success: #15803d;
+  --success-soft: #e7f6ec;
+  --danger: #c81e1e;
+  --danger-soft: #fdecec;
+  --warning: #a16207;
+  --warning-soft: #fef6dc;
+  --info: #1d4ed8;
+  --info-soft: #e8efff;
+
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 4px 16px rgb(28 25 23 / 0.06);
+  --shadow-pop: 0 10px 40px rgb(28 25 23 / 0.16);
+  color-scheme: light;
+}
+
+/* ---- Tokens: modo oscuro ----------------------------------------------------- */
+:root.dark {
+  --brand: #ff8800;
+  --brand-hover: #ff9a2e;
+  --brand-ink: #ff9a2e;
+  --brand-soft: #2a1a05;
+  --on-brand: #1a0f00;
+
+  --page: #0d0d0d;
+  --surface: #171717;
+  --surface-2: #1f1f1f;
+  --fg: #f5f5f5;
+  --muted: #a3a3a3;
+  --line: #2b2b2b;
+  --line-strong: #3d3d3d;
+
+  --success: #4ade80;
+  --success-soft: #0f2a18;
+  --danger: #f87171;
+  --danger-soft: #2f1414;
+  --warning: #fbbf24;
+  --warning-soft: #2b2208;
+  --info: #7aa2ff;
+  --info-soft: #12203f;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 10px 40px rgb(0 0 0 / 0.7);
+  color-scheme: dark;
+}
+
+/* ---- Registro de tokens como utilidades de Tailwind --------------------------- */
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+
+  --radius-card: 1.25rem;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-page text-fg font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1, h2, h3, h4 { @apply font-bold tracking-tight text-fg; }
+  a { @apply transition-colors; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: var(--brand); color: var(--on-brand); }
+  [x-cloak] { display: none !important; }
+  img { @apply max-w-full; }
+  /* Un grid sin columnas explícitas crea una columna "auto" que crece con el texto sin saltos (truncate, nowrap) y desborda la página en móvil. */
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
+  /* Respeta preferencias de movimiento reducido */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+
+/* Utilidades compuestas reutilizables con @apply (en v4 deben declararse con @utility). */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold
+         transition-all duration-150 select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed
+         active:scale-[0.98] whitespace-nowrap;
+}
+@utility badge {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
+@layer components {
+  /* ---- Contenedores ---- */
+  .container-app { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+  .card { @apply bg-surface border border-line rounded-[var(--radius-card)] shadow-card; }
+  .card-flat { @apply bg-surface border border-line rounded-[var(--radius-card)]; }
+  .section-title { @apply text-2xl sm:text-3xl font-extrabold tracking-tight; }
+
+  /* ---- Botones ---- */
+
+  .btn-primary { @apply btn bg-brand text-on-brand hover:bg-brand-hover shadow-sm; }
+  .btn-dark { @apply btn bg-fg text-page hover:opacity-90; }
+  .btn-outline { @apply btn border border-line-strong bg-surface text-fg hover:bg-surface-2; }
+  .btn-ghost { @apply btn text-fg hover:bg-surface-2; }
+  .btn-danger { @apply btn bg-danger text-white hover:opacity-90; }
+  .btn-soft { @apply btn bg-brand-soft text-brand-ink hover:opacity-90; }
+  .btn-lg { @apply px-6 py-3.5 text-base rounded-2xl; }
+  .btn-sm { @apply px-3 py-1.5 text-xs rounded-lg; }
+  .btn-icon { @apply inline-flex size-10 items-center justify-center rounded-xl text-fg hover:bg-surface-2 transition-colors cursor-pointer; }
+
+  /* ---- Formularios ---- */
+  .label { @apply mb-1.5 block text-sm font-semibold text-fg; }
+  .hint { @apply mt-1 text-xs text-muted; }
+  .field-error { @apply mt-1 text-xs font-medium text-danger; }
+  .input, .select, .textarea {
+    @apply w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-fg
+           placeholder:text-muted/70 transition-shadow focus:border-brand focus:ring-4 focus:ring-brand/20 focus:outline-none
+           disabled:bg-surface-2 disabled:opacity-70;
+  }
+  .input-invalid { @apply border-danger focus:border-danger focus:ring-danger/20; }
+  .textarea { @apply min-h-28 resize-y; }
+  .select { @apply appearance-none bg-no-repeat pr-9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-position: right 0.75rem center; }
+  .choice { @apply flex cursor-pointer items-start gap-3 rounded-2xl border border-line-strong bg-surface p-4 transition-all hover:border-brand has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:checked]:ring-2 has-[:checked]:ring-brand/30; }
+
+  /* ---- Insignias ---- */
+
+  .badge-neutral { @apply badge bg-surface-2 text-muted; }
+  .badge-brand { @apply badge bg-brand-soft text-brand-ink; }
+  .badge-solid { @apply badge bg-brand text-on-brand; }
+  .badge-success { @apply badge bg-success-soft text-success; }
+  .badge-warning { @apply badge bg-warning-soft text-warning; }
+  .badge-danger { @apply badge bg-danger-soft text-danger; }
+  .badge-info { @apply badge bg-info-soft text-info; }
+
+  /* ---- Navegación ---- */
+  .nav-link { @apply rounded-lg px-3 py-2 text-sm font-semibold text-muted hover:text-fg hover:bg-surface-2; }
+  .nav-link.is-active { @apply text-fg bg-surface-2; }
+  .side-link { @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted hover:text-fg hover:bg-surface-2; }
+  .side-link.is-active { @apply bg-brand-soft text-brand-ink; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-fg hover:border-brand hover:bg-brand-soft transition-colors; }
+
+  /* ---- Tablas ---- */
+  /* relative: los elementos absolutos de las celdas (p. ej. .sr-only) deben quedar recortados por el scroll de la tabla y no ensanchar la página */
+  .table-wrap { @apply relative overflow-x-auto rounded-2xl border border-line bg-surface; }
+  .table { @apply w-full text-left text-sm; }
+  .table th { @apply bg-surface-2 px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted whitespace-nowrap; }
+  .table td { @apply border-t border-line px-4 py-3 align-middle; }
+  .table tr:hover td { @apply bg-surface-2/50; }
+
+  /* ---- Efectos ---- */
+  .skeleton { @apply animate-pulse rounded-lg bg-surface-2; }
+  .prose-yb { @apply text-[0.95rem] leading-7 text-fg; }
+  .prose-yb p { @apply mb-4; }
+  .prose-yb h2 { @apply mt-8 mb-3 text-xl; }
+  .prose-yb h3 { @apply mt-6 mb-2 text-lg; }
+  .prose-yb ul { @apply mb-4 list-disc pl-6; }
+  .prose-yb ol { @apply mb-4 list-decimal pl-6; }
+  .prose-yb a { @apply text-brand-ink underline underline-offset-2 hover:no-underline; }
+  .hero-glow { background: radial-gradient(60rem 28rem at 50% -10%, color-mix(in srgb, var(--brand) 28%, transparent), transparent 70%); }
+  .scroll-x { @apply flex gap-4 overflow-x-auto pb-3 snap-x [scrollbar-width:thin]; }
+  .scroll-x > * { @apply snap-start shrink-0; }
+}
+
+@layer utilities {
+  .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
+  .text-balance { text-wrap: balance; }
+}

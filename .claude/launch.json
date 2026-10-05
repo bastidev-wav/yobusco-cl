@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "yobusco-dev",
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["spark", "serve", "--port", "8090"],
+      "port": 8090
+    }
+  ]
+}
