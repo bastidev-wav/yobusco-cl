@@ -72,12 +72,25 @@ final class WebSocketServer
     public function __construct(private readonly string $address, array $options = [])
     {
         $this->options = array_replace(self::DEFAULTS, $options);
+
+        // stream_select() no puede vigilar más sockets que FD_SETSIZE: ~250 en PHP para Windows, 1024 en Linux (menos los
+        // archivos que el proceso tenga abiertos). Pasado ese límite las conexiones quedarían sin atender, así que se
+        // rechazan con 503 en vez de aceptarlas y dejarlas colgadas.
+        $this->options['max_connections'] = min((int) $this->options['max_connections'], self::selectLimit());
         $this->options['allowed_origins'] = array_map(static fn (string $o): string => strtolower(rtrim($o, '/')), (array) $this->options['allowed_origins']);
+    }
+
+    /** Máximo de conexiones que este PHP puede atender con stream_select(). */
+    public static function selectLimit(): int
+    {
+        return PHP_OS_FAMILY === 'Windows' ? 240 : 950;
     }
 
     public function listen(): void
     {
-        $listener = @stream_socket_server($this->address, $errno, $error);
+        // La cola de conexiones pendientes por defecto es de solo 32: tras un reinicio, miles de navegadores se reconectan casi a la vez.
+        $context  = stream_context_create(['socket' => ['backlog' => 1024]]);
+        $listener = @stream_socket_server($this->address, $errno, $error, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
         if ($listener === false) {
             throw new RuntimeException("No se pudo abrir {$this->address}: {$error} ({$errno})");
         }

@@ -105,6 +105,12 @@ class Platform extends BaseConfig
     public int $chatMaxBodyLength      = 2000;
     public int $chatMessagesPerMinute  = 30;
 
+    // ---- Rendimiento ---------------------------------------------------------------
+    /** Segundos que se guarda el contenido de la portada (destacados, últimas publicaciones, perfiles). 0 = sin caché. */
+    public int $homeCacheSeconds = 60;
+    /** Segundos que se guarda el TOTAL de una búsqueda (para paginar y reordenar sin volver a contar). 0 = sin caché. */
+    public int $searchCountCacheSeconds = 60;
+
     // ---- Chat en tiempo real (WebSocket) -----------------------------------------
     /**
      * URL pública del WebSocket, la que usa el navegador (ej. wss://yobusco.cl/ws). Vacío = sin tiempo real: el chat

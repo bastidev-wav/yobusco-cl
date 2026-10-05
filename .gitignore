@@ -52,3 +52,8 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# Herramientas temporales de revisión visual y pruebas de rendimiento (no se versionan)
+/public/_preview/
+/tests/preview/
+/writable/cache_perf/

@@ -228,8 +228,9 @@ class SearchService
      */
     public function highlights(string $kind, int $limit = 8): array
     {
-        $c          = new SearchCriteria();
-        $c->perPage = $limit;
+        $c            = new SearchCriteria();
+        $c->perPage   = $limit;
+        $c->withTotal = false;   // la portada solo muestra los primeros: no hace falta contar todo
 
         switch ($kind) {
             case 'featured':

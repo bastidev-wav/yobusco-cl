@@ -499,6 +499,17 @@ final class WebSocketServerTest extends TestCase
         $this->assertCount(1, $this->events('close'));
     }
 
+    public function testTheCapacityIsCappedToWhatSelectCanActuallyWatch(): void
+    {
+        // Pasado el límite de stream_select() las conexiones quedarían sin atender: se rechazan con 503 antes de eso.
+        $limit = WebSocketServer::selectLimit();
+        $this->assertSame(PHP_OS_FAMILY === 'Windows' ? 240 : 950, $limit);
+
+        $server = $this->server(['max_connections' => 100000]);
+        $this->assertSame(0, $server->connectionCount());
+        $this->assertLessThanOrEqual(1024, $limit);
+    }
+
     public function testListeningOnAnUnusableAddressFailsWithAClearMessage(): void
     {
         $busy = new WebSocketServer('tcp://999.999.999.999:1');

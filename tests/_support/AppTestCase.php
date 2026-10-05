@@ -60,6 +60,9 @@ abstract class AppTestCase extends CIUnitTestCase
         $config                = new SessionConfig();
         Services::injectMock('session', new MockSession(new ArrayHandler($config, '0.0.0.0'), $config));
         $this->flushCaches();
+        // Las cachés de rendimiento se prueban a propósito; el resto de las pruebas espera datos al instante.
+        config(\Config\Platform::class)->homeCacheSeconds        = 0;
+        config(\Config\Platform::class)->searchCountCacheSeconds = 0;
 
         if ($this->useTransactions) {
             Database::connect()->transStart();

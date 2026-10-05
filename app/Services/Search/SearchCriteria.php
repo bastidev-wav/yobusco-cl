@@ -74,6 +74,9 @@ final class SearchCriteria
 
     public bool $withImages = false;
 
+    /** false = no contar el total (portada, destacados): una consulta menos. */
+    public bool $withTotal = true;
+
     public ?int $excludeId = null;
 
     /**

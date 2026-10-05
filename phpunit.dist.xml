@@ -14,6 +14,9 @@
     <testsuites>
         <testsuite name="App">
             <directory>./tests</directory>
+            <!-- Mediciones y herramientas manuales: se ejecutan a propósito (ver docs/RENDIMIENTO.md), no en cada corrida -->
+            <exclude>./tests/perf</exclude>
+            <exclude>./tests/preview</exclude>
         </testsuite>
     </testsuites>
 

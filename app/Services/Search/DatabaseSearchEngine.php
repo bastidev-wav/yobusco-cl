@@ -94,6 +94,48 @@ class DatabaseSearchEngine implements SearchEngineInterface
         $model = model(ListingModel::class, false)->cardQuery();
         $now   = $this->db->escape(now_db());
 
+        [$relevanceSql, $distanceSql] = $this->filter($model, $c, $relaxed);
+
+        // El total se cuenta con una consulta LIVIANA (sin los JOIN de presentación) y se puede omitir (portada, destacados).
+        $total = $c->withTotal ? $this->total($c, $relaxed) : null;
+
+        // Orden
+        $tier = "(CASE WHEN listings.promoted_until > {$now} OR listings.sponsored_until > {$now} THEN 3 WHEN listings.featured_until > {$now} THEN 1.5 ELSE 0 END)";
+        $model->select($tier . ' AS promo_tier', false);
+        if ($relevanceSql !== null) {
+            $model->select($relevanceSql . ' AS relevance', false);
+        }
+        if ($distanceSql !== null) {
+            $model->select($distanceSql . ' AS distance_km', false);
+        }
+
+        match ($c->sort) {
+            'recent'     => $model->orderBy('listings.published_at', 'DESC', false),
+            'price_asc'  => $model->orderBy('listings.price_clp IS NULL', 'ASC', false)->orderBy('listings.price_clp', 'ASC'),
+            'price_desc' => $model->orderBy('listings.price_clp IS NULL', 'ASC', false)->orderBy('listings.price_clp', 'DESC'),
+            'rating'     => $model->orderBy('COALESCE(up.rating_avg, 0)', 'DESC', false)->orderBy('COALESCE(up.rating_count, 0)', 'DESC', false),
+            'distance'   => $model->orderBy('distance_km', 'ASC', false),
+            'featured'   => $model->orderBy('promo_tier', 'DESC', false),
+            default      => $relevanceSql !== null
+                ? $model->orderBy('(relevance + promo_tier)', 'DESC', false)
+                : $model->orderBy('promo_tier', 'DESC', false),
+        };
+        $model->orderBy('listings.published_at', 'DESC', false)->orderBy('listings.id', 'DESC', false);
+
+        $items = $total === 0 ? [] : $model->findAll($c->perPage, $c->offset());
+        $total ??= count($items);   // sin total pedido: basta saber si hay resultados
+
+        return new SearchResult($items, $total, $c->page, $c->perPage, $relaxed && $total > 0, $this->name());
+    }
+
+    /**
+     * Aplica todos los filtros de los criterios (visibilidad, tipo, ubicación, precio, atributos, distancia y texto).
+     * Se usa sobre la consulta "tarjeta" y sobre la de conteo, para que ambas cuenten exactamente lo mismo.
+     *
+     * @return array{0: ?string, 1: ?string} expresión de relevancia y de distancia (si corresponden)
+     */
+    private function filter(ListingModel $model, SearchCriteria $c, bool $relaxed): array
+    {
         // Visibilidad
         if ($c->statuses === ['published']) {
             $model->publiclyVisible();
@@ -194,34 +236,43 @@ class DatabaseSearchEngine implements SearchEngineInterface
             $relevanceSql = $this->applyText($model, $c->query, $relaxed);
         }
 
-        $total = (int) $model->countAllResults(false);
+        return [$relevanceSql, $distanceSql];
+    }
 
-        // Orden
-        $tier = "(CASE WHEN listings.promoted_until > {$now} OR listings.sponsored_until > {$now} THEN 3 WHEN listings.featured_until > {$now} THEN 1.5 ELSE 0 END)";
-        $model->select($tier . ' AS promo_tier', false);
-        if ($relevanceSql !== null) {
-            $model->select($relevanceSql . ' AS relevance', false);
+    /**
+     * Total de resultados. Cuenta SOLO sobre `listings` (más las tablas que los filtros usan): con los JOIN de presentación
+     * (vendedor, perfil, categorías, tipo…) el optimizador no puede usar el índice de cobertura y recorre toda la tabla.
+     * El resultado se guarda unos segundos (`platform.searchCountCacheSeconds`) para que paginar u ordenar la misma
+     * búsqueda no vuelva a contar.
+     */
+    private function total(SearchCriteria $c, bool $relaxed): int
+    {
+        $ttl = (int) platform()->searchCountCacheSeconds;
+        $key = 'search.total.' . md5(serialize([$relaxed] + array_diff_key(get_object_vars($c), array_flip(['sort', 'page', 'perPage', 'withTotal']))));
+
+        if ($ttl > 0 && ($cached = cache($key)) !== null) {
+            return (int) $cached;
         }
-        if ($distanceSql !== null) {
-            $model->select($distanceSql . ' AS distance_km', false);
+
+        $count = model(ListingModel::class, false);
+        if ($c->operation !== null || $c->bedroomsMin !== null || $c->bathroomsMin !== null || $c->parkingMin !== null || $c->areaMin !== null || $c->areaMax !== null) {
+            $count->join('properties', 'properties.listing_id = listings.id', 'left');
+        }
+        if ($c->condition !== null) {
+            $count->join('products', 'products.listing_id = listings.id', 'left');
+        }
+        if ($c->urgency !== null) {
+            $count->join('requests', 'requests.listing_id = listings.id', 'left');
         }
 
-        match ($c->sort) {
-            'recent'     => $model->orderBy('listings.published_at', 'DESC', false),
-            'price_asc'  => $model->orderBy('listings.price_clp IS NULL', 'ASC', false)->orderBy('listings.price_clp', 'ASC'),
-            'price_desc' => $model->orderBy('listings.price_clp IS NULL', 'ASC', false)->orderBy('listings.price_clp', 'DESC'),
-            'rating'     => $model->orderBy('COALESCE(up.rating_avg, 0)', 'DESC', false)->orderBy('COALESCE(up.rating_count, 0)', 'DESC', false),
-            'distance'   => $model->orderBy('distance_km', 'ASC', false),
-            'featured'   => $model->orderBy('promo_tier', 'DESC', false),
-            default      => $relevanceSql !== null
-                ? $model->orderBy('(relevance + promo_tier)', 'DESC', false)
-                : $model->orderBy('promo_tier', 'DESC', false),
-        };
-        $model->orderBy('listings.published_at', 'DESC', false)->orderBy('listings.id', 'DESC', false);
+        $this->filter($count, $c, $relaxed);
+        $total = (int) $count->countAllResults();
 
-        $items = $total === 0 ? [] : $model->findAll($c->perPage, $c->offset());
+        if ($ttl > 0) {
+            cache()->save($key, $total, $ttl);
+        }
 
-        return new SearchResult($items, $total, $c->page, $c->perPage, $relaxed && $total > 0, $this->name());
+        return $total;
     }
 
     /**

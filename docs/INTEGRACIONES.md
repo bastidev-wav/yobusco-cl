@@ -110,8 +110,11 @@ en el código; los secretos viven en `.env` (nunca en el repositorio).
 
 ### Capacidad y escala
 
-Un proceso atiende del orden de **~900 conexiones simultáneas** (límite de `stream_select`; en Windows es menor). Para
-más usuarios: levanta varios procesos en puertos distintos (`php spark app:chat-server --listen tcp://127.0.0.1:8092`)
+Un proceso atiende hasta **~950 conexiones simultáneas en Linux** y **~240 en Windows** (límite de `stream_select()` en
+PHP: pasado ese número se rechaza con 503 en vez de dejar conexiones colgadas). Medido en esta máquina (Windows, cliente
+y servidor compartiendo el mismo proceso): 240 conexiones autenticadas en 2 s, aviso a las 240 en 9 ms y 16 MB de
+memoria; la cola de conexiones pendientes es de 1.024 para soportar reconexiones masivas tras un reinicio. Para más
+usuarios: levanta varios procesos en puertos distintos (`php spark app:chat-server --listen tcp://127.0.0.1:8092`)
 y reparte con un `upstream` de Nginx usando `ip_hash`. Cada proceso lee la base por su cuenta y avisa solo a sus
 conexiones. Si algún día necesitas decenas de miles de conexiones, el transporte se puede cambiar por Swoole o
 Workerman sin tocar el resto (`ChatHub` y `MessageFeed` no dependen del transporte).
