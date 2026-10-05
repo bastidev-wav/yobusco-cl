@@ -3,14 +3,20 @@
  * Privacidad: solo se dibujan coordenadas PÚBLICAS (aproximadas). Las exactas nunca llegan al navegador
  * salvo en el asistente de publicación, donde el propio dueño las elige.
  *
- * Nota: los tiles de OpenStreetMap están sujetos a su política de uso; en producción con alto tráfico
- * use un proveedor de teselas propio o de pago (cambie TILE_URL).
+ * Las teselas salen de OpenStreetMap por defecto. Su política es para uso moderado: con tráfico real se cambia el
+ * proveedor SIN tocar este archivo, con `platform.mapTileUrl` en .env (el servidor la entrega en la metaetiqueta
+ * `yb-map-tiles`; ver docs/OPERACION.md).
  */
 (function () {
   'use strict';
 
-  const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-  const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  const DEFAULT_TILES = { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', subdomains: 'abc', maxZoom: 19 };
+  const TILES = (() => {
+    try {
+      const meta = document.querySelector('meta[name="yb-map-tiles"]');
+      return meta ? Object.assign({}, DEFAULT_TILES, JSON.parse(meta.content)) : DEFAULT_TILES;
+    } catch (e) { return DEFAULT_TILES; }
+  })();
   const CL_CENTER = [-35.6751, -71.543];
 
   function ensureLeaflet() {
@@ -20,7 +26,7 @@
   }
 
   function tiles(map) {
-    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(map);
+    L.tileLayer(TILES.url, { maxZoom: TILES.maxZoom, attribution: TILES.attribution, subdomains: TILES.subdomains }).addTo(map);
   }
 
   document.addEventListener('alpine:init', () => {

@@ -105,6 +105,19 @@ class Platform extends BaseConfig
     public int $chatMaxBodyLength      = 2000;
     public int $chatMessagesPerMinute  = 30;
 
+    // ---- Mapas (teselas) -----------------------------------------------------------
+    /**
+     * Servidor de teselas del mapa. Por defecto OpenStreetMap, cuya política de uso es para tráfico moderado: con tráfico
+     * real conviene un proveedor propio o de pago (MapTiler, Stadia Maps, Mapbox, Thunderforest…). Se cambia desde `.env`:
+     *   platform.mapTileUrl = 'https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=TU_CLAVE'
+     * `{s}` es el subdominio (opcional), `{z}/{x}/{y}` la tesela. La CSP se ajusta sola con el dominio de esta URL.
+     */
+    public string $mapTileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+    /** Texto de atribución (HTML) que el proveedor exige mostrar sobre el mapa. */
+    public string $mapTileAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+    public string $mapTileSubdomains   = 'abc';
+    public int $mapTileMaxZoom         = 19;
+
     // ---- Rendimiento ---------------------------------------------------------------
     /** Segundos que se guarda el contenido de la portada (destacados, últimas publicaciones, perfiles). 0 = sin caché. */
     public int $homeCacheSeconds = 60;

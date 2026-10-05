@@ -246,8 +246,8 @@ Procesos de larga duración (aparte del cron): `queue:work` (cola) y, si se acti
 - **JavaScript propio** mínimo en `public/assets/js` (`app.js`: CSRF para `fetch`, formateo de RUT y dinero,
   favoritos; `wizard.js`: subida y orden de imágenes; `chat.js`: chat con WebSocket y respaldo por *polling*;
   `ai.js`: asistente con IA).
-- **Mapas**: Leaflet autoalojado; las teselas se piden a OpenStreetMap (única llamada a terceros del front; ver
-  `OPERACION.md` sobre su política de uso). Solo se pinta el punto aproximado.
+- **Mapas**: Leaflet autoalojado; las teselas se piden a OpenStreetMap por defecto o al proveedor que se configure con
+  `platform.mapTileUrl` (única llamada a terceros del front; ver `OPERACION.md` §9). Solo se pinta el punto aproximado.
 - **Sin CDN**: Alpine, Font Awesome, Leaflet e Inter (fuente) se copian desde `node_modules` con `npm run vendor`.
 - **Accesibilidad / responsive**: diseño *mobile-first*; foco visible, etiquetas en formularios, `aria-*` en
   componentes interactivos.

@@ -141,6 +141,13 @@ class ContentSecurityPolicy extends BaseConfig
             $this->formAction = ['self', $production ? 'https://webpay3g.transbank.cl' : 'https://webpay3gint.transbank.cl'];
         }
 
+        // Teselas del mapa: el origen sale de platform.mapTileUrl ({s} = cualquier subdominio).
+        $tiles = parse_url(str_replace('{s}', 'sub', (string) config(Platform::class)->mapTileUrl));
+        if (is_array($tiles) && ($tiles['scheme'] ?? '') === 'https' && ! empty($tiles['host'])) {
+            $host = str_starts_with((string) $tiles['host'], 'sub.') ? '*.' . substr((string) $tiles['host'], 4) : (string) $tiles['host'];
+            $this->imageSrc = ['self', 'data:', 'blob:', 'https://' . $host . (isset($tiles['port']) ? ':' . $tiles['port'] : '')];
+        }
+
         $url   = (string) config(Platform::class)->chatWsUrl;
         $parts = $url !== '' ? parse_url($url) : false;
         if (is_array($parts) && isset($parts['scheme'], $parts['host']) && in_array($parts['scheme'], ['ws', 'wss'], true)) {

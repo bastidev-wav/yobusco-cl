@@ -81,6 +81,18 @@ if (! function_exists('nav_active')) {
     }
 }
 
+if (! function_exists('map_tiles_meta')) {
+    /** Metaetiqueta con el servidor de teselas del mapa (la lee public/assets/js/map.js). */
+    function map_tiles_meta(): string
+    {
+        $c = platform();
+
+        return '<meta name="yb-map-tiles" content="' . esc((string) json_encode([
+            'url' => $c->mapTileUrl, 'attribution' => $c->mapTileAttribution, 'subdomains' => $c->mapTileSubdomains, 'maxZoom' => $c->mapTileMaxZoom,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'attr') . '">';
+    }
+}
+
 if (! function_exists('yb_csrf_meta')) {
     /** Metas con el token CSRF para peticiones AJAX (header X-CSRF-TOKEN). */
     function yb_csrf_meta(): string

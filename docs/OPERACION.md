@@ -259,10 +259,24 @@ termina con código de error (útil para alertas).
 
 ## 9. Mapas (OpenStreetMap)
 
-Las teselas del mapa se piden a `tile.openstreetmap.org` (la CSP ya lo permite). La
+Por defecto las teselas del mapa se piden a `tile.openstreetmap.org`. La
 [política de uso de teselas](https://operations.osmfoundation.org/policies/tiles/) de OSM es para uso moderado y
-sin garantías: con tráfico real conviene contratar un proveedor de teselas (MapTiler, Stadia, Mapbox, o servidor
-propio) y cambiar `TILE_URL` en `public/assets/js/map.js` y el origen en `Config\ContentSecurityPolicy::$imageSrc`.
+sin garantías: **con tráfico real conviene un proveedor de teselas** (MapTiler, Stadia Maps, Mapbox, Thunderforest,
+Carto… o un servidor propio). Se cambia **solo desde `.env`**, sin tocar código:
+
+```ini
+platform.mapTileUrl = 'https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=TU_CLAVE'
+platform.mapTileAttribution = '&copy; <a href="https://www.maptiler.com/copyright/">MapTiler</a> &copy; OpenStreetMap'
+# platform.mapTileSubdomains = ''      ; solo si la URL usa {s}
+# platform.mapTileMaxZoom = 20
+```
+
+- La **clave** de la URL llega al navegador (es normal en mapas): crea una clave **restringida a tu dominio** en el panel
+  del proveedor y revisa su cuota gratuita y su precio por mil teselas.
+- La **atribución** que el proveedor exige se muestra sobre el mapa (acepta HTML).
+- La política CSP (`img-src`) se ajusta sola al dominio de `platform.mapTileUrl` (solo `https://`; `{s}` = cualquier
+  subdominio). Si cambias de proveedor no hay que tocar nada más.
+- Los mapas usan Leaflet (teselas *raster* de 256 px). Estilos vectoriales (MapLibre) no están soportados.
 
 ## 10. Checklist de seguridad antes de abrir al público
 

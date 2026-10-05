@@ -9,7 +9,7 @@ webhooks, asistente con IA y un panel de administración completo (con verificac
 
 - Backend: **CodeIgniter 4.7** · PHP 8.2+ · MySQL 8 / MariaDB 10.6+
 - Frontend: **Tailwind CSS v4** · **Alpine.js** · Font Awesome · Leaflet (mapas) — librerías autoalojadas, sin CDN
-  (solo las teselas del mapa se piden a OpenStreetMap)
+  (solo las teselas del mapa se piden a un servidor externo: OpenStreetMap por defecto, configurable)
 - Marca: naranja `#FF8800`, modo claro / oscuro / sistema
 - Idioma: español de Chile (CLP, UF, RUT, 346 comunas, 16 regiones)
 
