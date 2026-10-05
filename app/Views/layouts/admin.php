@@ -89,7 +89,7 @@ $isActive = static function (string $path, bool $exact = false): bool {
                 <button type="button" class="btn-icon lg:hidden" @click="nav = true" aria-label="Abrir menú"><?= icon('bars') ?></button>
                 <p class="truncate text-sm font-bold"><?= esc($pageTitle ?? 'Administración') ?></p>
                 <div class="ml-auto flex items-center gap-2">
-                    <a href="<?= site_url() ?>" class="btn-ghost btn-sm" target="_blank" rel="noopener"><?= icon('arrow-up-right-from-square') ?><span class="hidden sm:inline">Ver sitio</span></a>
+                    <a href="<?= site_url() ?>" class="btn-ghost btn-sm" target="_blank" rel="noopener" aria-label="Ver el sitio (se abre en otra pestaña)"><?= icon('arrow-up-right-from-square') ?><span class="hidden sm:inline">Ver sitio</span></a>
                     <?= component('theme_toggle') ?>
                     <a href="<?= site_url('cuenta') ?>" class="flex items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 hover:bg-surface-2" title="Mi cuenta"><?= component('avatar', ['name' => $user?->fullName() ?? '', 'size' => 'xs']) ?><span class="hidden text-xs font-semibold sm:inline"><?= esc($user?->first_name ?? '') ?></span></a>
                 </div>

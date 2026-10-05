@@ -14,8 +14,8 @@
 
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin resultados', 'text' => 'Prueba con otros filtros.', 'icon' => 'tags']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Publicación</th><th>Autor</th><th>Estado</th><th>Moderación</th><th class="text-right">Riesgo</th><th>Creada</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Publicación</th><th>Autor</th><th>Estado</th><th>Moderación</th><th class="text-right">Riesgo</th><th>Creada</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $r): [$ml, $mc] = $modLabels[$r['moderation_status']] ?? [$r['moderation_status'], 'badge-neutral']; $type = \App\Enums\ListingType::tryFrom($r['type']); ?>
         <tr>
             <td class="max-w-xs"><p class="truncate font-semibold"><?= esc($r['title'] ?: '(sin título)') ?></p><p class="text-xs text-muted">#<?= (int) $r['id'] ?> · <?= esc($type?->label() ?? $r['type']) ?> · <?= esc((string) $r['category_name']) ?><?= (int) $r['reports_count'] > 0 ? ' · <span class="font-semibold text-danger">' . (int) $r['reports_count'] . ' reportes</span>' : '' ?></p></td>

@@ -49,8 +49,8 @@ $statusBadge = ['delivered' => ['Entregado', 'badge-success'], 'pending' => ['Pe
         <?php if ($tokens === []): ?>
             <p class="mt-5 text-sm text-muted">Aún no tienes tokens.</p>
         <?php else: ?>
-            <div class="table-wrap mt-5"><table class="table">
-                <thead><tr><th>Nombre</th><th>Token</th><th>Permisos</th><th>Último uso</th><th>Vence</th><th></th></tr></thead>
+            <div class="table-wrap mt-5" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+                <thead><tr><th>Nombre</th><th>Token</th><th>Permisos</th><th>Último uso</th><th>Vence</th><th><span class="sr-only">Acciones</span></th></tr></thead>
                 <tbody><?php foreach ($tokens as $t): ?>
                     <tr>
                         <td class="font-semibold"><?= esc($t['name']) ?></td>

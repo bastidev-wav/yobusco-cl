@@ -13,8 +13,8 @@
 
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin resultados', 'text' => 'Prueba con otros filtros.', 'icon' => 'users']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Verificaciones</th><th>Registro</th><th>Último acceso</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Verificaciones</th><th>Registro</th><th>Último acceso</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $u): [$sl, $sc] = $statusBadge[$u['status']] ?? [$u['status'], 'badge-neutral']; ?>
         <tr>
             <td class="max-w-xs"><p class="truncate font-semibold"><?= esc($u['first_name'] . ' ' . $u['last_name']) ?></p><p class="truncate text-xs text-muted">#<?= (int) $u['id'] ?> · <?= esc($u['email']) ?></p></td>

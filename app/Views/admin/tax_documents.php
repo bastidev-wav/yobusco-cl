@@ -41,8 +41,8 @@ $kindLabel   = ['boleta' => 'Boleta', 'factura' => 'Factura', 'nota_credito' => 
 
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin documentos', 'text' => 'Los pagos confirmados aparecerán aquí listos para emitir.', 'icon' => 'file-invoice']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Fecha</th><th>Documento</th><th>Cliente</th><th class="text-right">Total</th><th>Estado</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Fecha</th><th>Documento</th><th>Cliente</th><th class="text-right">Total</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $r): [$sl, $sc] = $statusBadge[$r['status']] ?? [$r['status'], 'badge-neutral']; ?>
         <tr>
             <td class="whitespace-nowrap"><?= esc(date_es($r['created_at'], true)) ?></td>

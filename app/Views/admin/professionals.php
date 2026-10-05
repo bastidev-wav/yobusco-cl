@@ -8,8 +8,8 @@
 </form>
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin profesionales', 'text' => 'Aún no hay perfiles profesionales.', 'icon' => 'user-tie']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Profesional</th><th>Reputación</th><th>Directorio</th><th class="text-right">Operaciones</th><th class="text-right">Leads</th><th>Alta</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Profesional</th><th>Reputación</th><th>Directorio</th><th class="text-right">Operaciones</th><th class="text-right">Leads</th><th>Alta</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $p): ?>
         <tr>
             <td class="max-w-xs"><a class="block truncate font-semibold hover:text-brand-ink" href="<?= site_url('admin/usuarios/' . (int) $p['user_id']) ?>"><?= esc($p['first_name'] . ' ' . $p['last_name']) ?></a><span class="block truncate text-xs text-muted"><?= esc((string) $p['headline']) ?></span></td>

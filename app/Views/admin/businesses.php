@@ -10,8 +10,8 @@
 </form>
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin empresas', 'text' => 'Aún no hay perfiles de empresa con estos filtros.', 'icon' => 'building']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Empresa</th><th>Responsable</th><th>Estado</th><th class="text-right">Publicaciones</th><th class="text-right">Sucursales</th><th>Alta</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Empresa</th><th>Responsable</th><th>Estado</th><th class="text-right">Publicaciones</th><th class="text-right">Sucursales</th><th>Alta</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $b): [$sl, $sc] = $statusBadge[$b['status']] ?? [$b['status'], 'badge-neutral']; ?>
         <tr>
             <td class="max-w-xs"><p class="truncate font-semibold"><?= esc($b['trade_name']) ?> <?php if ($b['is_real_estate']): ?><span class="badge-info ml-1">Inmobiliaria</span><?php endif; ?></p><p class="truncate text-xs text-muted"><?= esc((string) $b['legal_name']) ?><?= $b['has_rut'] ? ' · RUT registrado' : ' · sin RUT' ?></p></td>

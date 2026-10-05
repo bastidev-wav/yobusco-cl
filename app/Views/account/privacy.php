@@ -43,7 +43,7 @@ $pending = $user->status === 'pending_deletion';
         <h2 id="consent" class="text-base font-bold">Consentimientos registrados</h2>
         <p class="mb-3 text-sm text-muted">Guardamos la versión y la fecha de lo que aceptaste. Revisa nuestras <a class="font-semibold underline" href="<?= site_url('privacidad') ?>">políticas de privacidad</a> y <a class="font-semibold underline" href="<?= site_url('cookies') ?>">cookies</a>.</p>
         <?php if ($consents === []): ?><p class="rounded-xl bg-surface-2 p-4 text-sm text-muted">Aún no hay consentimientos registrados.</p><?php else: ?>
-            <div class="table-wrap"><table class="table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Versión</th><th>Decisión</th></tr></thead>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Versión</th><th>Decisión</th></tr></thead>
                 <tbody><?php foreach ($consents as $c): ?><tr><td class="whitespace-nowrap"><?= esc(date_es($c['created_at'])) ?></td><td><?= esc($consentLabels[$c['consent_type']] ?? $c['consent_type']) ?></td><td><?= esc($c['version']) ?></td><td><span class="<?= $c['granted'] ? 'badge-success' : 'badge-neutral' ?>"><?= $c['granted'] ? 'Aceptado' : 'Retirado' ?></span></td></tr><?php endforeach; ?></tbody></table></div>
         <?php endif; ?>
     </section>

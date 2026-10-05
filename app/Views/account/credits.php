@@ -51,7 +51,7 @@ $costLabels = ['featured' => 'Destacada', 'promoted' => 'Promocionada', 'sponsor
     <?php if ($history === []): ?>
         <?= component('empty_state', ['title' => 'Aún no tienes movimientos', 'text' => 'Aquí verás compras, bonificaciones y el uso de créditos.', 'icon' => 'coins']) ?>
     <?php else: ?>
-        <div class="table-wrap"><table class="table">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th class="text-right">Créditos</th><th class="text-right">Saldo</th></tr></thead>
             <tbody><?php foreach ($history as $h): [$tl, $tc] = $typeLabels[$h['type']] ?? [$h['type'], 'badge-neutral']; $amt = (int) $h['amount']; ?>
                 <tr><td class="whitespace-nowrap"><?= esc(date_es($h['created_at'])) ?></td><td><span class="<?= $tc ?>"><?= esc($tl) ?></span></td><td><?= esc($h['description']) ?></td>

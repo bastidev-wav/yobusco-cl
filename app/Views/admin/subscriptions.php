@@ -18,8 +18,8 @@
 
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin suscripciones', 'text' => 'No hay suscripciones con estos filtros.', 'icon' => 'rotate']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Usuario</th><th>Plan</th><th>Estado</th><th>Ciclo</th><th>Período actual</th><th class="text-right">Precio</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Usuario</th><th>Plan</th><th>Estado</th><th>Ciclo</th><th>Período actual</th><th class="text-right">Precio</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $s): [$sl, $sc] = $statusBadge[$s['status']] ?? [$s['status'], 'badge-neutral']; $live = in_array($s['status'], ['active', 'trialing', 'past_due'], true); ?>
         <tr x-data="{ menu: false }">
             <td class="max-w-[13rem]"><a class="block truncate font-semibold hover:text-brand-ink" href="<?= site_url('admin/usuarios/' . (int) $s['user_id']) ?>"><?= esc($s['first_name'] . ' ' . $s['last_name']) ?></a><span class="block truncate text-xs text-muted"><?= esc($s['email']) ?></span></td>

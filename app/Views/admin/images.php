@@ -12,7 +12,7 @@ $flagText = static fn ($f): string => is_array($f) ? trim((string) ($f['code'] ?
 <?php if ($rows === []): ?>
     <?= component('empty_state', ['title' => 'Nada por aquí', 'text' => $tab === 'pendientes' ? 'No hay imágenes esperando revisión manual.' : 'Sin elementos.', 'icon' => 'images']) ?>
 <?php elseif ($tab === 'hashes'): ?>
-    <div class="table-wrap"><table class="table"><thead><tr><th>SHA-256</th><th>pHash</th><th>Motivo</th><th>Por</th><th>Fecha</th></tr></thead>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table"><thead><tr><th>SHA-256</th><th>pHash</th><th>Motivo</th><th>Por</th><th>Fecha</th></tr></thead>
         <tbody><?php foreach ($rows as $h): ?><tr><td class="font-mono text-xs"><?= esc(substr((string) $h['sha256'], 0, 16)) ?>…</td><td class="font-mono text-xs"><?= esc((string) $h['phash']) ?></td><td><?= esc((string) $h['reason']) ?></td><td class="text-xs text-muted"><?= esc((string) ($h['admin_email'] ?? 'Sistema')) ?></td><td class="whitespace-nowrap text-muted"><?= esc(date_es($h['created_at'])) ?></td></tr><?php endforeach; ?></tbody></table></div>
 <?php else: ?>
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

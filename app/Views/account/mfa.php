@@ -37,7 +37,7 @@
                 <li>Escribe el código de 6 dígitos que muestra la app.</li>
             </ol>
             <div class="mt-5 grid gap-6 sm:grid-cols-[auto_1fr] sm:items-start">
-                <div class="mx-auto w-[220px] rounded-2xl border border-line bg-white p-2" role="img" aria-label="Código QR para tu app autenticadora"><?= $setup['qr'] ?></div>
+                <div class="mx-auto w-[220px] max-w-full rounded-2xl border border-line bg-white p-2 [&_svg]:block [&_svg]:h-auto [&_svg]:w-full" role="img" aria-label="Código QR para tu app autenticadora"><?= $setup['qr'] ?></div>
                 <div class="space-y-4">
                     <div><p class="label">¿No puedes escanear? Clave manual</p><p class="select-all break-all rounded-lg bg-surface-2 px-3 py-2 font-mono text-sm tracking-wider"><?= esc(implode(' ', str_split($setup['secret'], 4))) ?></p></div>
                     <form action="<?= site_url('cuenta/seguridad/2fa/activar') ?>" method="post" class="space-y-3" novalidate><?= csrf_field() ?>

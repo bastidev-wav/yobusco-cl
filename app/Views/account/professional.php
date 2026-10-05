@@ -132,7 +132,7 @@ $publicUrl = $profile ? site_url('profesionales/' . $profile['slug']) : null;
         <div class="mb-3 flex items-center justify-between"><h2 id="cots" class="text-lg font-bold">Mis últimas cotizaciones</h2><a class="text-sm font-semibold text-brand-ink hover:underline" href="<?= site_url('cuenta/cotizaciones') ?>">Ver todas</a></div>
         <p class="mb-3 text-sm text-muted"><?= $quoteGate->limit === null ? 'Tu plan permite cotizar sin límite.' : 'Este mes: ' . (int) $quoteGate->used . ' de ' . (int) $quoteGate->limit . ' cotizaciones usadas.' ?></p>
         <?php if ($recentQuotes === []): ?><p class="rounded-2xl border border-dashed border-line-strong p-6 text-center text-sm text-muted">Aún no has enviado cotizaciones.</p>
-        <?php else: ?><div class="table-wrap"><table class="table"><thead><tr><th>Solicitud</th><th>Precio</th><th>Estado</th><th>Enviada</th></tr></thead>
+        <?php else: ?><div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table"><thead><tr><th>Solicitud</th><th>Precio</th><th>Estado</th><th>Enviada</th></tr></thead>
             <tbody><?php foreach ($recentQuotes as $q): [$l, $c] = $statusBadge[$q['status']] ?? [$q['status'], 'badge-neutral']; ?><tr><td class="max-w-xs truncate font-semibold"><?= esc($q['request_title']) ?></td><td class="whitespace-nowrap"><?= esc(money($q['price'], $q['currency'])) ?></td><td><span class="<?= $c ?>"><?= esc($l) ?></span></td><td class="whitespace-nowrap text-muted"><?= esc(time_ago($q['created_at'])) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
     </section>
 <?php endif; ?>

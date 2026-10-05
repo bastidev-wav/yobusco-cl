@@ -10,8 +10,8 @@
 <?php elseif ($quotes === []): ?>
     <?= component('empty_state', ['title' => 'Aún no has enviado cotizaciones', 'text' => 'Encuentra personas que buscan lo que ofreces y envía tu propuesta.', 'icon' => 'file-invoice-dollar', 'actionLabel' => 'Ver solicitudes', 'actionHref' => site_url('solicitudes')]) ?>
 <?php else: ?>
-    <div class="table-wrap"><table class="table">
-        <thead><tr><th>Solicitud</th><th>Precio</th><th>Estado</th><th>Enviada</th><th></th></tr></thead>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+        <thead><tr><th>Solicitud</th><th>Precio</th><th>Estado</th><th>Enviada</th><th><span class="sr-only">Acciones</span></th></tr></thead>
         <tbody>
         <?php foreach ($quotes as $q): [$l, $c] = $labels[$q['status']] ?? [$q['status'], 'badge-neutral']; ?>
             <tr>

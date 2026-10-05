@@ -19,6 +19,7 @@
         <div class="mx-auto mt-8 max-w-3xl rounded-2xl border border-info/40 bg-info-soft p-4 text-sm" role="status"><?= icon('flask', 'mr-1.5 text-info') ?><strong>Modo de prueba:</strong> hay una pasarela de prueba (sandbox interno) entre los medios de pago. Esa opción no realiza cobros reales.</div>
     <?php endif; ?>
 
+    <h2 class="sr-only">Planes disponibles</h2>
     <div class="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-5 lg:items-stretch">
         <?php foreach ($cards as $row): ?><?= component('pricing_card', ['plan' => $row['plan'], 'features' => $row['features'], 'current' => $current, 'cycle' => $cycle, 'recurring' => $recurring ?? false]) ?><?php endforeach; ?>
     </div>
@@ -26,7 +27,7 @@
     <!-- Comparación completa -->
     <section class="mt-20" aria-labelledby="cmp-title">
         <h2 id="cmp-title" class="section-title mb-6 text-center">Comparación completa</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)">
             <table class="table min-w-[56rem]">
                 <thead>
                     <tr><th class="w-1/3">Función</th><?php foreach ($comparison['plans'] as $plan): ?><th class="text-center <?= $plan->is_popular ? '!bg-brand-soft !text-brand-ink' : '' ?>"><?= esc($plan->name) ?><?= $plan->is_popular ? ' · Popular' : '' ?></th><?php endforeach; ?></tr>

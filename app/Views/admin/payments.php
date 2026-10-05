@@ -10,7 +10,7 @@ $purposeLabel = ['subscription' => 'Suscripción', 'credits' => 'Créditos', 'pr
 <section class="card mb-6 p-5" aria-labelledby="gw-title">
     <h2 id="gw-title" class="text-base font-bold">Pasarelas de pago</h2>
     <p class="mt-1 text-xs text-muted">Un proveedor se ofrece a los clientes solo si está habilitado (<code>payments.driver</code>) y tiene sus credenciales en <code>.env</code>. Guía: docs/PAGOS.md.</p>
-    <div class="table-wrap mt-3"><table class="table">
+    <div class="table-wrap mt-3" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
         <thead><tr><th>Proveedor</th><th>Estado</th><th>Entorno</th><th>Renovación automática</th><th>Falta en .env</th></tr></thead>
         <tbody><?php foreach ($providers as $gw): ?>
             <tr>
@@ -43,8 +43,8 @@ $purposeLabel = ['subscription' => 'Suscripción', 'credits' => 'Créditos', 'pr
 
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin pagos', 'text' => 'No hay pagos en este período con esos filtros.', 'icon' => 'receipt']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Fecha</th><th>Usuario</th><th>Concepto</th><th class="text-right">Monto</th><th>Estado</th><th>Pasarela</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Fecha</th><th>Usuario</th><th>Concepto</th><th class="text-right">Monto</th><th>Estado</th><th>Pasarela</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $p): [$sl, $sc] = $statusBadge[$p['status']] ?? [$p['status'], 'badge-neutral']; ?>
         <tr x-data="{ refund: false }">
             <td class="whitespace-nowrap"><?= esc(date_es($p['created_at'], true)) ?></td>

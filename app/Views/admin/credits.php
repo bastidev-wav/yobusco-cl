@@ -50,7 +50,7 @@ $pkgForm = static function (array $p, string $uid): string {
         <div class="flex items-end justify-between gap-3 sm:col-span-1 lg:col-span-2"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1" class="size-4 accent-brand" checked> Activo</label><button class="btn-primary btn-sm">Crear</button></div>
     </form>
     <?php if ($promos === []): ?><p class="rounded-2xl border border-dashed border-line-strong p-6 text-center text-sm text-muted">Aún no hay códigos.</p><?php else: ?>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Código</th><th class="text-right">Créditos</th><th class="text-right">Usos</th><th>Vigencia</th><th>Estado</th><th></th></tr></thead>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table"><thead><tr><th>Código</th><th class="text-right">Créditos</th><th class="text-right">Usos</th><th>Vigencia</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
             <tbody><?php foreach ($promos as $c): $over = $c['max_uses'] !== null && (int) $c['used_count'] >= (int) $c['max_uses']; $expired = $c['ends_at'] && strtotime($c['ends_at']) < time(); ?>
                 <tr x-data="{ edit: false }"><td><span class="font-mono font-bold"><?= esc($c['code']) ?></span><span class="block text-xs text-muted"><?= esc((string) $c['description']) ?></span></td>
                     <td class="text-right tabular-nums"><?= number_es($c['credits']) ?></td><td class="text-right tabular-nums"><?= (int) $c['used_count'] ?><?= $c['max_uses'] !== null ? ' / ' . (int) $c['max_uses'] : '' ?></td>

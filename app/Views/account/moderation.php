@@ -54,7 +54,7 @@ $appealForm = static function (string $type, int $id) use ($appealed): string {
 <section aria-labelledby="hist">
     <h2 id="hist" class="mb-3 text-base font-bold">Mis apelaciones</h2>
     <?php if ($appeals === []): ?><p class="rounded-2xl border border-dashed border-line-strong p-6 text-center text-sm text-muted">Todavía no has enviado apelaciones.</p>
-    <?php else: ?><div class="table-wrap"><table class="table"><thead><tr><th>Fecha</th><th>Contenido</th><th>Estado</th><th>Respuesta</th></tr></thead>
+    <?php else: ?><div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table"><thead><tr><th>Fecha</th><th>Contenido</th><th>Estado</th><th>Respuesta</th></tr></thead>
         <tbody><?php foreach ($appeals as $a): [$sl, $sc] = $appealStatus[$a['status']] ?? [$a['status'], 'badge-neutral']; ?>
             <tr><td class="whitespace-nowrap"><?= esc(date_es($a['created_at'])) ?></td><td><?= $a['item_type'] === 'listing' ? 'Publicación' : ($a['item_type'] === 'media' ? 'Imagen' : 'Cuenta') ?> #<?= (int) $a['item_id'] ?></td><td><span class="<?= $sc ?>"><?= esc($sl) ?></span></td><td class="max-w-sm text-sm text-muted"><?= esc((string) ($a['response'] ?: '—')) ?></td></tr>
         <?php endforeach; ?></tbody></table></div><?php endif; ?>

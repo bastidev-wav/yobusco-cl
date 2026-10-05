@@ -73,8 +73,8 @@ $statusBadge = ['pending' => ['En emisión', 'badge-warning'], 'issued' => ['Emi
         <?php if ($documents === []): ?>
             <?= component('empty_state', ['title' => 'Aún no tienes documentos', 'text' => 'Cuando pagues un plan o compres créditos, tu boleta o factura aparecerá aquí.', 'icon' => 'file-invoice']) ?>
         <?php else: ?>
-            <div class="table-wrap"><table class="table">
-                <thead><tr><th>Fecha</th><th>Documento</th><th>Detalle</th><th class="text-right">Total</th><th>Estado</th><th></th></tr></thead>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+                <thead><tr><th>Fecha</th><th>Documento</th><th>Detalle</th><th class="text-right">Total</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
                 <tbody><?php foreach ($documents as $d): [$sl, $sc] = $statusBadge[$d->status] ?? [$d->status, 'badge-neutral']; ?>
                     <tr>
                         <td class="whitespace-nowrap"><?= esc(date_es((string) ($d->issued_at ?? $d->created_at))) ?></td>

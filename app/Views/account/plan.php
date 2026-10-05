@@ -27,7 +27,7 @@ $bar = static function (string $label, int $used, int $max): string {
     $tone = $pct >= 90 && $max > 0 ? 'bg-danger' : ($pct >= 70 && $max > 0 ? 'bg-warning' : 'bg-brand');
 
     return '<div><div class="flex items-baseline justify-between text-sm"><span class="font-semibold">' . esc($label) . '</span><span class="text-muted">' . $used . ' / ' . ($max === -1 ? 'ilimitado' : $max) . '</span></div>'
-        . '<div class="mt-2 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow="' . $used . '" aria-valuemin="0" aria-valuemax="' . max($max, 0) . '"><div class="h-full rounded-full ' . $tone . '" x-data :style="{ width: \'' . $pct . '%\' }"></div></div></div>';
+        . '<div class="mt-2 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="' . esc($label, 'attr') . '" aria-valuenow="' . $used . '" aria-valuemin="0" aria-valuemax="' . max($max, 0) . '"><div class="h-full rounded-full ' . $tone . '" x-data :style="{ width: \'' . $pct . '%\' }"></div></div></div>';
 };
 ?>
 <?= component('page_header', ['title' => 'Plan y suscripción', 'subtitle' => 'Revisa tu plan, tu uso del mes y tus pagos.', 'actions' => '<a href="' . site_url('planes') . '" class="btn-primary">' . icon('rocket') . 'Comparar planes</a>']) ?>
@@ -105,7 +105,7 @@ if ($subscription && ($recurring || $methods !== [])): ?>
             <ul class="mt-2 divide-y divide-line text-sm">
                 <?php foreach ($methods as $m): ?>
                     <li class="flex items-center justify-between gap-3 py-2"><span><?= icon('credit-card') ?> <?= $cardLabel($m) ?><?php if ($m['exp_month'] && $m['exp_year']): ?> <span class="text-xs text-muted">· vence <?= str_pad((string) $m['exp_month'], 2, '0', STR_PAD_LEFT) ?>/<?= (int) $m['exp_year'] ?></span><?php endif; ?></span>
-                        <form action="<?= site_url('cuenta/plan/tarjeta/' . (int) $m['id'] . '/eliminar') ?>" method="post" x-data="confirmForm('¿Quitar esta tarjeta? Si es la de tu renovación automática, se desactivará.')" @submit="submit($event)"><?= csrf_field() ?><button class="text-xs font-semibold text-danger hover:underline">Quitar</button></form></li>
+                        <form action="<?= site_url('cuenta/plan/tarjeta/' . (int) $m['id'] . '/eliminar') ?>" method="post" x-data="confirmForm('¿Quitar esta tarjeta? Si es la de tu renovación automática, se desactivará.')" @submit="submit($event)"><?= csrf_field() ?><button class="rounded-lg px-2 py-1.5 text-xs font-semibold text-danger hover:underline">Quitar</button></form></li>
                 <?php endforeach; ?>
             </ul>
             <p class="mt-2 text-xs text-muted">Guardamos solo un código seguro que entrega el proveedor de pago, nunca el número de tu tarjeta.</p>
@@ -127,11 +127,11 @@ if ($subscription && ($recurring || $methods !== [])): ?>
 </section>
 
 <section class="mt-6" aria-labelledby="pagos">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 id="pagos" class="text-base font-bold">Historial de pagos</h2><a href="<?= site_url('cuenta/facturacion') ?>" class="text-sm font-semibold text-brand-ink hover:underline"><?= icon('file-invoice') ?> Boletas y facturas</a></div>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 id="pagos" class="text-base font-bold">Historial de pagos</h2><a href="<?= site_url('cuenta/facturacion') ?>" class="inline-block py-1.5 text-sm font-semibold text-brand-ink hover:underline"><?= icon('file-invoice') ?> Boletas y facturas</a></div>
     <?php if ($payments === []): ?>
         <?= component('empty_state', ['title' => 'Sin pagos todavía', 'text' => 'Cuando contrates un plan o compres créditos, verás aquí tus comprobantes.', 'icon' => 'receipt']) ?>
     <?php else: ?>
-        <div class="table-wrap"><table class="table">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
             <thead><tr><th>Fecha</th><th>Concepto</th><th>Monto</th><th>Estado</th><th>Comprobante</th></tr></thead>
             <tbody><?php foreach ($payments as $p): if (! empty($p->metadata['card_update'])) { continue; }   // registrar una tarjeta no es un pago
                 [$sl, $sc] = $statusLabels[$p->status] ?? [$p->status, 'badge-neutral']; ?>

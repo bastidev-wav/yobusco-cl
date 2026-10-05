@@ -9,7 +9,7 @@ $max   = max(array_map(static fn (array $p): float => (float) $p['value'], $seri
 $sum   = array_sum(array_map(static fn (array $p): float => (float) $p['value'], $series));
 $fmt   = static fn (float $v): string => $money ? money($v) : number_es($v) . ($unit ? ' ' . $unit : '');
 ?>
-<figure class="w-full" role="group" aria-label="<?= esc($title ?? 'Gráfico', 'attr') ?>">
+<figure class="w-full" aria-label="<?= esc($title ?? 'Gráfico', 'attr') ?>">
     <?php if (! empty($title)): ?><figcaption class="mb-3 flex items-baseline justify-between gap-3"><span class="text-sm font-bold"><?= esc($title) ?></span><span class="text-xs text-muted">Total: <strong class="text-fg"><?= esc($fmt($sum)) ?></strong></span></figcaption><?php endif; ?>
     <div class="flex h-36 items-end gap-[3px]" aria-hidden="true">
         <?php foreach ($series as $p): $pct = $max > 0 ? max((float) $p['value'] / $max * 100, (float) $p['value'] > 0 ? 4 : 1) : 1; ?>

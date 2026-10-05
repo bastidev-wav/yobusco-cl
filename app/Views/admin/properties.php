@@ -20,8 +20,8 @@
 
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin propiedades', 'text' => 'No hay propiedades con estos filtros.', 'icon' => 'house']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Propiedad</th><th>Operación</th><th>Características</th><th class="text-right">Precio</th><th>Estado</th><th class="text-right">Visitas / contactos</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Propiedad</th><th>Operación</th><th>Características</th><th class="text-right">Precio</th><th>Estado</th><th class="text-right">Visitas / contactos</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $r): ?>
         <tr>
             <td class="max-w-xs"><p class="truncate font-semibold"><?= esc($r['title'] ?: '(sin título)') ?></p><p class="truncate text-xs text-muted">#<?= (int) $r['id'] ?> · <?= esc((string) $r['property_type']) ?> · <?= esc((string) $r['commune']) ?> · <a class="underline" href="<?= site_url('admin/usuarios/' . (int) $r['user_id']) ?>"><?= esc($r['email']) ?></a></p></td>

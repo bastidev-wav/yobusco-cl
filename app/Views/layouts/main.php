@@ -151,40 +151,40 @@ $bodyClass   = $bodyClass ?? '';
                 </div>
             </div>
             <div>
-                <h3 class="mb-3 text-sm font-bold">Explorar</h3>
-                <ul class="space-y-2 text-sm text-muted">
-                    <li><a class="hover:text-fg" href="<?= site_url('productos') ?>">Productos</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('servicios') ?>">Servicios</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('propiedades') ?>">Propiedades</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('trabajos') ?>">Trabajo</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('vehiculos') ?>">Vehículos</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('profesionales') ?>">Profesionales</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('empresas') ?>">Empresas</a></li>
+                <h2 class="mb-3 text-sm font-bold">Explorar</h2>
+                <ul class="space-y-0.5 text-sm text-muted">
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('productos') ?>">Productos</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('servicios') ?>">Servicios</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('propiedades') ?>">Propiedades</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('trabajos') ?>">Trabajo</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('vehiculos') ?>">Vehículos</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('profesionales') ?>">Profesionales</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('empresas') ?>">Empresas</a></li>
                 </ul>
             </div>
             <div>
-                <h3 class="mb-3 text-sm font-bold">Publicar</h3>
-                <ul class="space-y-2 text-sm text-muted">
-                    <li><a class="hover:text-fg" href="<?= site_url('publicar') ?>">Publicar un aviso</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('publicar') ?>?tipo=REQUEST">Estoy buscando…</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('solicitudes') ?>">Solicitudes de personas</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('planes') ?>">Planes y precios</a></li>
+                <h2 class="mb-3 text-sm font-bold">Publicar</h2>
+                <ul class="space-y-0.5 text-sm text-muted">
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('publicar') ?>">Publicar un aviso</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('publicar') ?>?tipo=REQUEST">Estoy buscando…</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('solicitudes') ?>">Solicitudes de personas</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('planes') ?>">Planes y precios</a></li>
                 </ul>
             </div>
             <div>
-                <h3 class="mb-3 text-sm font-bold">Confianza</h3>
-                <ul class="space-y-2 text-sm text-muted">
-                    <li><a class="hover:text-fg" href="<?= site_url('politicas-publicacion') ?>">Políticas de publicación</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('politicas-moderacion') ?>">Políticas de moderación</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('privacidad') ?>">Privacidad</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('cookies') ?>">Cookies</a></li>
-                    <li><a class="hover:text-fg" href="<?= site_url('terminos') ?>">Términos y condiciones</a></li>
+                <h2 class="mb-3 text-sm font-bold">Confianza</h2>
+                <ul class="space-y-0.5 text-sm text-muted">
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('politicas-publicacion') ?>">Políticas de publicación</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('politicas-moderacion') ?>">Políticas de moderación</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('privacidad') ?>">Privacidad</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('cookies') ?>">Cookies</a></li>
+                    <li><a class="inline-block py-1.5 hover:text-fg" href="<?= site_url('terminos') ?>">Términos y condiciones</a></li>
                 </ul>
             </div>
             <div>
-                <h3 class="mb-3 text-sm font-bold">Ayuda</h3>
+                <h2 class="mb-3 text-sm font-bold">Ayuda</h2>
                 <p class="text-sm text-muted">¿Dudas o algo no funciona?</p>
-                <a class="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-brand-ink hover:underline" href="mailto:<?= esc((string) setting('site.contact_email'), 'attr') ?>"><?= icon('envelope') ?><?= esc((string) setting('site.contact_email')) ?></a>
+                <a class="mt-1 inline-flex items-center gap-2 py-1.5 text-sm font-semibold text-brand-ink hover:underline" href="mailto:<?= esc((string) setting('site.contact_email'), 'attr') ?>"><?= icon('envelope') ?><?= esc((string) setting('site.contact_email')) ?></a>
             </div>
         </div>
         <div class="border-t border-line">

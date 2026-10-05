@@ -14,8 +14,8 @@
 
 <?php if ($rows === []): ?><?= component('empty_state', ['title' => 'Sin registros', 'text' => 'No hay registros con estos filtros.', 'icon' => 'clipboard-list']) ?>
 <?php else: ?>
-<div class="table-wrap"><table class="table">
-    <thead><tr><th>Fecha</th><th>Acción</th><th>Entidad</th><th>Actor</th><th>IP</th><th></th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabla de datos (desplazable)"><table class="table">
+    <thead><tr><th>Fecha</th><th>Acción</th><th>Entidad</th><th>Actor</th><th>IP</th><th><span class="sr-only">Acciones</span></th></tr></thead>
     <tbody><?php foreach ($rows as $r): $hasDetail = $r['old_values'] || $r['new_values'] || $r['metadata']; ?>
         <tr x-data="{ open: false }" class="align-top">
             <td class="whitespace-nowrap text-xs"><?= esc(date_es($r['created_at'], true)) ?></td>
