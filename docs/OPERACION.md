@@ -209,7 +209,12 @@ las rechazadas a los +3 y +7 días), avisos y estados de suscripciones, crear lo
 tributarios que falten de pagos confirmados, anonimizar cuentas
 cuya eliminación programada venció y limpiar tablas técnicas (intentos de login > 30 días, tokens vencidos,
 trabajos terminados > 7 días, analítica > 400 días). Si alguna tarea falla, las demás igual corren y el comando
-termina con código de error (útil para alertas).
+termina con código de error (útil para alertas). Deja un «latido» que `app:health-check` usa para avisarte si el cron
+deja de correr (§8.3), que se programa junto a este:
+
+```cron
+*/5 * * * * cd /var/www/yobusco && php spark app:health-check --notify >> writable/logs/health.log 2>&1
+```
 
 ## 6. Despliegue de nuevas versiones
 
@@ -238,9 +243,15 @@ termina con código de error (útil para alertas).
 - Respalda todo `writable/uploads`: los originales (`originals/`) son lo irremplazable; las variantes (WebP en
   distintos tamaños) son derivadas de ellos.
 
-## 8. Monitoreo
+## 8. Monitoreo y alertas
 
-- **Salud**: `GET /api/health` (200 `ok` / 503 `degraded`). Conéctalo a UptimeRobot, Better Stack o tu balanceador.
+Cuatro capas, de la más simple a la más completa. Las tres primeras vienen incluidas; ninguna manda nada a nadie hasta
+que configuras un destino en `.env`.
+
+### 8.1 Qué mirar a mano
+
+- **Salud**: `GET /api/health` (200 `ok` / 503 `degraded`). Conéctalo a UptimeRobot, Better Stack o tu balanceador:
+  es el único aviso que sigue funcionando aunque el servidor entero se caiga.
 - **Logs**: `writable/logs/log-AAAA-MM-DD.log` (rota con `logrotate` o purga archivos viejos). Errores de pagos,
   colas y correo se registran ahí.
 - **Auditoría de negocio**: tabla `audit_logs` y Admin → Registros (accesos, cambios de rol, decisiones de
@@ -248,14 +259,74 @@ termina con código de error (útil para alertas).
 - **Cola**: trabajos fallidos con
   `SELECT id, job_class, attempts, last_error, finished_at FROM jobs WHERE status = 'failed' ORDER BY id DESC;`
   Para reintentar uno: `UPDATE jobs SET status='pending', attempts=0, available_at=NOW() WHERE id = ?;`
-- **Alertas sugeridas**: health ≠ 200, trabajos `failed` creciendo, pagos `pending` por más de 1 h, el cron de
-  mantención sin ejecutarse, espacio en disco de `writable/`.
 - **Cobros automáticos**: pagos `YBR-…` en `failed` o `pending` más de 15 minutos; suscripciones `past_due`
   (`SELECT id, user_id, renewal_attempts, next_renewal_attempt_at FROM subscriptions WHERE status = 'past_due';`).
 - **Webhooks**: `SELECT status, COUNT(*) FROM webhook_deliveries WHERE created_at > NOW() - INTERVAL 1 DAY GROUP BY status;`
   Destinos desactivados por fallos repetidos: el cliente lo ve en *Cuenta → API e integraciones*.
 - **Tiempo real**: `curl http://127.0.0.1:8091/health` → `ok`; el proceso deja en el log conexiones y memoria cada 5 min.
 - **Antivirus**: `php spark app:antivirus-check` (debe detectar el archivo de prueba EICAR).
+
+### 8.2 Alertas de errores (Sentry, correo, webhook)
+
+Cada error que la aplicación registra (`log_message('error' | 'critical' …)`) puede avisarte al instante. Eso cubre las
+excepciones no controladas (500) **y** los errores que el código captura y anota: pagos, correo, cola, almacenamiento,
+antivirus… Se configura en `.env`; con uno, dos o los tres destinos a la vez:
+
+```ini
+# Sentry (o GlitchTip / Bugsink, que hablan el mismo protocolo): el DSN de tu proyecto
+monitoring.sentryDsn = https://CLAVE@oXXXX.ingest.sentry.io/PROYECTO
+# Correo(s) que reciben el aviso, separados por coma (usa el mismo SMTP del sitio)
+monitoring.alertEmail = tu@correo.cl, otra@correo.cl
+# Webhook de entrada de Slack, Mattermost, Discord o Teams (debe ser https://)
+monitoring.alertWebhook = https://hooks.slack.com/services/XXX/YYY/ZZZ
+# Opcionales
+monitoring.release = 2026.10.05-a1b2c3d
+monitoring.minLevel = error
+monitoring.dedupeMinutes = 15
+monitoring.maxPerHour = 30
+monitoring.ignore = texto a ignorar|otro texto
+```
+
+Cómo se comporta:
+
+- **Sin repeticiones**: un mismo error (el texto sin números: «Job #12» y «Job #13» son el mismo) avisa una vez cada
+  `dedupeMinutes`; el siguiente aviso dice cuántas veces se repitió. Hay un tope de `maxPerHour` avisos entre todos los
+  errores, para que una avalancha no llene tu correo ni la cuota de Sentry.
+- **No frena a nadie**: en la web el aviso se envía *después* de entregar la respuesta (PHP-FPM) y con un tiempo máximo
+  de `monitoring.timeout` segundos por destino. Si un destino falla, los demás igual lo reciben y el sitio sigue normal;
+  un error al alertar nunca provoca otra alerta.
+- **Privacidad**: lo que sale del servidor es el texto del error ya depurado (correos, RUT, teléfonos, tarjetas, tokens y
+  contraseñas se reemplazan por una marca), el método, la ruta *sin parámetros* y el id numérico del usuario. Nunca
+  cookies, cabeceras ni formularios. La depuración es una red de seguridad, no una garantía: no pongas datos personales
+  en mensajes de error. **Si activas un servicio externo, menciónalo en la política de privacidad** (y elige región/plan según
+  tus necesidades; GlitchTip o Bugsink propios mantienen todo en tu infraestructura).
+- **Prueba**: `php spark app:alert-test` envía una alerta de prueba a cada destino y dice cuál funcionó y cuál no.
+  Hazlo al configurar, y de vez en cuando.
+- No es el SDK oficial de Sentry: no captura el historial de migas de pan, el contexto del navegador ni la traza
+  estructurada (la traza va dentro del texto). Si necesitas eso, instala `sentry/sentry` y mantén el manejador de logs.
+
+### 8.3 Revisión de salud programada (`app:health-check`)
+
+```cron
+*/5 * * * * cd /var/www/yobusco && php spark app:health-check --notify >> writable/logs/health.log 2>&1
+```
+
+Revisa: base de datos (y su latencia), cola (¿hay trabajos esperando hace más de
+`monitoring.healthQueueStuckMinutes` = el worker no corre; ¿fallaron algunos en 24 h?), que `app:maintenance` siga
+ejecutándose, pagos atascados en `pending`, almacenamiento (escribe, lee y borra un archivo de prueba en el disco
+configurado, local o S3), espacio libre en disco, Meilisearch, antivirus y el servidor WebSocket (los tres solo si los usas).
+
+- Código de salida como Nagios: `0` todo bien · `1` avisos · `2` fallos. `--json` entrega el resultado para máquinas.
+- Con `--notify` avisa por los destinos de §8.2 **cuando aparece un problema**, lo repite cada
+  `monitoring.healthRepeatMinutes` (60) mientras siga, y avisa **cuando se recupera**. Sin destinos configurados lo dice.
+- Cubre lo que no genera un error (el worker detenido, el cron muerto, el disco llenándose). Para vigilar que ESTE cron
+  siga vivo, mantén además el monitor externo sobre `/api/health`.
+
+### 8.4 Prueba de carga
+
+Antes de abrir al público (y tras cambios grandes), mide con tus propios números: `docs/RENDIMIENTO.md` explica cómo
+generar datos sintéticos y correr `scripts/perf/loadtest.php` (o k6). Las cifras de un equipo Windows de desarrollo son
+solo relativas: repítela en un servidor parecido al de producción.
 
 ## 9. Mapas (OpenStreetMap)
 
@@ -369,7 +440,9 @@ Para volver atrás: `php spark app:storage-migrate --to local` (con `platform.st
       producción) y cada administrador con la suya configurada; códigos de recuperación guardados
 - [ ] Integraciones opcionales que actives, con su **prueba de humo** hecha (chat en tiempo real, Meilisearch,
       ClamAV, moderación externa, IA): ver `INTEGRACIONES.md`
-- [ ] Si activas un proveedor externo de imágenes o la IA, mencionarlo en la política de privacidad
+- [ ] Si activas un proveedor externo de imágenes, la IA o Sentry, mencionarlo en la política de privacidad
+- [ ] **Alertas de errores** configuradas y probadas (`php spark app:alert-test`), `app:health-check --notify` en el cron y un
+      monitor externo sobre `/api/health` (§8)
 - [ ] `robots.txt` correcto (`https://dominio/robots.txt` no debe bloquear todo en producción)
 - [ ] Respaldos automáticos y restauración probada (incluye `writable/uploads`, o el versionado del bucket S3: ahí viven los PDF de boletas y facturas)
 - [ ] Si usas S3: bucket **privado**, usuario de acceso solo a ese bucket y `php spark app:storage-check --disk s3` en verde (§10)

@@ -50,6 +50,11 @@ class Maintenance extends BaseCommand
             }
         }
 
+        // Latido: app:health-check avisa si el cron deja de ejecutar la mantención.
+        if (! is_string($only)) {
+            cache()->save('maintenance_last_run', time(), 2592000);
+        }
+
         return $failed === 0 ? EXIT_SUCCESS : EXIT_ERROR;
     }
 

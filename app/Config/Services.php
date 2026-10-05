@@ -30,6 +30,11 @@ class Services extends BaseService
     {
         return $getShared ? static::getSharedInstance('queue') : new \App\Services\QueueService();
     }
+    /** Alertas de errores en producción (Sentry, correo, webhook). */
+    public static function alerts(bool $getShared = true): \App\Services\AlertService
+    {
+        return $getShared ? static::getSharedInstance('alerts') : new \App\Services\AlertService();
+    }
     public static function mail(bool $getShared = true): \App\Services\MailService
     {
         return $getShared ? static::getSharedInstance('mail') : new \App\Services\MailService();

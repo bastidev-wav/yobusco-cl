@@ -63,6 +63,7 @@ de **interfaces**, para cambiar de proveedor sin tocar el resto.
 | API e integraciones | `ApiTokenService`, `ApiListingService`, `WebhookService`, `AiAssistantService`, `Ai/*` | API REST `/api/v1` con tokens, webhooks firmados, asistente con IA (ver [`API.md`](API.md) e [`INTEGRACIONES.md`](INTEGRACIONES.md)) |
 | Comunicación | `NotificationService`, `MailService`, `Sms/*` | Notificación en app + correo según preferencias del usuario |
 | Plataforma | `SettingsService`, `AuditService`, `AnalyticsService`, `SeoService`, `QueueService`, `CurrencyService` | |
+| Monitoreo | `AlertService`, `Libraries/Monitoring/*` (`AlertLogHandler`, `SentryClient`, `Scrubber`), `Config\Monitoring`, comandos `app:health-check` y `app:alert-test` | Cada `log_message('error'…)` puede avisar por Sentry/correo/webhook (con deduplicación, tope por hora y datos personales depurados); revisión de salud para cron. Ver `OPERACION.md` §8 |
 
 ## 3. Base de datos (67 tablas)
 

@@ -34,6 +34,7 @@ class MailService
         'renewal'          => 'Tu suscripción se renovó',
         'security_alert'   => 'Alerta de seguridad en tu cuenta',
         'notification'     => 'Novedades en YoBusco',
+        'ops_alert'        => 'Alerta del sistema',
     ];
 
     public function __construct(private readonly ?Platform $config = null)

@@ -122,6 +122,14 @@ class Logger extends BaseConfig
         ],
 
         /*
+         * Alertas de errores (Sentry / correo / webhook según Config\Monitoring). Después del archivo: el error
+         * siempre queda registrado. Sin destinos configurados no hace nada.
+         */
+        \App\Libraries\Monitoring\AlertLogHandler::class => [
+            'handles' => ['critical', 'alert', 'emergency', 'error'],
+        ],
+
+        /*
          * The ChromeLoggerHandler requires the use of the Chrome web browser
          * and the ChromeLogger extension. Uncomment this block to use it.
          */

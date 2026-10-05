@@ -95,6 +95,10 @@ Los correos usan el dominio reservado `demo.yobusco.test`; la contraseña sale d
 | `php spark search:reindex` | Reconstruye el índice de búsqueda (base de datos o Meilisearch) |
 | `php spark app:antivirus-check` | Comprueba que ClamAV responde y detecta la firma de prueba EICAR |
 | `php spark app:reset-2fa <correo>` | Quita la verificación en dos pasos de una cuenta (hay que configurarla de nuevo) |
+| `php spark app:health-check [--notify] [--json]` | Revisa base de datos, cola, mantención, pagos, almacenamiento, disco y servicios; con `--notify` alerta si algo falla (cron cada 5 min). Salida 0/1/2 |
+| `php spark app:alert-test` | Envía una alerta de prueba a Sentry / correo / webhook y dice cuál funcionó |
+| `php spark app:storage-check [--disk s3]` | Comprueba que un disco de almacenamiento guarda, lee y borra |
+| `php spark app:storage-migrate --to s3 [--delete-source] [--dry-run]` | Mueve los archivos subidos de un disco a otro (local ↔ S3) |
 | `GET /api/health` | Comprobación de salud para monitoreo (200 `ok` / 503 `degraded`) |
 | `php scripts/make-brand-assets.php` | Regenera logos PNG claro/oscuro, favicons y OG desde `resources/brand/logo-original.webp` |
 | `php vendor/bin/phpunit` | Corre los tests |
@@ -118,6 +122,7 @@ Todas están documentadas en [`.env.example`](.env.example). **Nunca** subas `.e
 | `platform.mailDriver` | `log` (guarda el HTML en `writable/mail/`) o `smtp` (+ `email.*`) |
 | `platform.smsDriver` | `log` (desarrollo). Para SMS real implementar `SmsGatewayInterface` |
 | `platform.storageDisk` | `local` (`writable/uploads`) o `s3` (bucket S3 o compatible; `storage.s3*`, ver `docs/OPERACION.md` §10) |
+| `monitoring.sentryDsn` · `monitoring.alertEmail` · `monitoring.alertWebhook` | Destinos de las alertas de errores (opcionales; ver `docs/OPERACION.md` §8) |
 | `payments.driver` | Lista de pasarelas habilitadas: `webpay,flow,mercadopago` (por defecto). Cada una se ofrece solo si tiene sus credenciales. `mock` (sandbox) solo fuera de producción |
 | `payments.webpay*` · `payments.flow*` · `payments.mercadopago*` | Credenciales y entorno de cada proveedor — ver `docs/PAGOS.md` §4 |
 | `payments.webhookSecret` | Secreto HMAC del webhook de la pasarela de prueba |
@@ -164,7 +169,7 @@ Reglas de seguridad aplicadas (ver `SocialAuthService`):
 
 ```
 app/
-  Commands/        Comandos spark (cola, mantención, reindexado, crear admin, chat en tiempo real, 2FA, antivirus)
+  Commands/        Comandos spark (cola, mantención, reindexado, crear admin, chat en tiempo real, 2FA, antivirus, salud, alertas, almacenamiento)
   Config/          Platform, Features, Roles, Moderation, Payments, OAuth, Routes, Filters…
   Controllers/     Delgados: validan, llaman a un servicio y devuelven vista/JSON (Account/, Admin/, Auth/, Api/, Publish/)
   Database/        Migraciones (67 tablas) y seeders (base y demo)
@@ -253,6 +258,7 @@ Resumen (detalle en [`docs/OPERACION.md`](docs/OPERACION.md)):
    ```cron
    * * * * *    cd /ruta/yobusco && php spark queue:work --once   # o un worker con supervisor/systemd
    */10 * * * * cd /ruta/yobusco && php spark app:maintenance
+   */5  * * * * cd /ruta/yobusco && php spark app:health-check --notify   # alertas de salud
    ```
 8. `npm run build` en el servidor de *build* y desplegar `public/assets`.
 9. Respaldos diarios de la base y de los archivos subidos (`writable/uploads`, o el versionado del bucket si usas S3).
