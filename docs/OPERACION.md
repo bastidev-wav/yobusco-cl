@@ -113,8 +113,11 @@ email.protocol = smtp
 email.SMTPHost = ...   email.SMTPUser = ...   email.SMTPPass = ...   email.SMTPPort = 587   email.SMTPCrypto = tls
 email.fromEmail = no-reply@yobusco.cl
 
-payments.driver = <webpay|flow|mercadopago>   ; el mock se bloquea solo en producción
-payments.webhookSecret = <aleatorio>
+payments.driver = webpay,flow,mercadopago     ; habilitados; cada uno se ofrece solo si tiene sus credenciales (el mock se bloquea en producción)
+payments.webpayCommerceCode = ...   payments.webpayApiKey = ...   payments.webpayEnvironment = production
+payments.flowApiKey = ...   payments.flowSecretKey = ...   payments.flowEnvironment = production
+payments.mercadopagoAccessToken = ...   payments.mercadopagoWebhookSecret = ...
+; (Webpay Oneclick, solo si lo contrataste: payments.webpayOneclickCommerceCode / ApiKey / ChildCode)
 
 oauth.googleClientId = ...   oauth.googleClientSecret = ...      ; opcionales
 oauth.facebookAppId = ...    oauth.facebookAppSecret = ...
@@ -268,7 +271,8 @@ propio) y cambiar `TILE_URL` en `public/assets/js/map.js` y el origen en `Config
 - [ ] `encryption.key` y `platform.rutPepper` propios y respaldados
 - [ ] Usuario de base de datos con privilegios mínimos (no `root`)
 - [ ] Contraseña del administrador cambiada/generada con `--generate`; sin cuentas demo (`demo.yobusco.test`)
-- [ ] `payments.driver` real y `payments.webhookSecret` definido; probado un pago de ida y vuelta
+- [ ] Credenciales de **producción** de las pasarelas que vayas a ofrecer (Admin → Pagos muestra cuáles están visibles y qué falta); un pago de ida y vuelta probado con cada una, incluido el rechazo y el abandono
+- [ ] En Mercado Pago: webhook registrado (`https://tu-dominio/pagos/webhook/mercadopago`, evento Pagos) y su clave en `payments.mercadopagoWebhookSecret`
 - [ ] SMTP real probado (registro → correo de verificación; recuperación de contraseña)
 - [ ] Worker de cola y cron de mantención activos (la renovación automática de planes y los webhooks dependen de ellos)
 - [ ] **Verificación en dos pasos** exigida al personal (Admin → Configuración → Seguridad; activa por defecto en
@@ -296,7 +300,8 @@ propio) y cambiar `TILE_URL` en `public/assets/js/map.js` y el origen en `Config
 | "Demasiados intentos" para todos | IP del proxy vista como la del cliente | Configura `proxyIPs` |
 | Búsqueda no encuentra publicaciones nuevas | Índice FULLTEXT de InnoDB solo ve filas confirmadas, o falta reindexar | `php spark search:reindex` |
 | Login social: `redirect_uri_mismatch` | URI de retorno no registrada | Registra `…/auth/google/callback` o `…/auth/facebook/callback` exactos |
-| Botones de compra deshabilitados | Sin proveedor de pago real | Implementa/configura el adaptador (ver `PAGOS.md`) |
+| Botones de compra deshabilitados | Ningún proveedor tiene sus credenciales en `.env` | Revisa Admin → Pagos: indica qué variable falta (ver `PAGOS.md` §4) |
+| El cliente paga pero el plan no se activa | El retorno o el webhook no pudo confirmar con el proveedor | Revisa `writable/logs` («Retorno de …»); el pago queda `pending` y se puede reabrir `/pagos/retorno/{transacción}`; en Mercado Pago/Flow revisa que el webhook sea una URL pública con HTTPS |
 | Mapas sin teselas | CSP o bloqueo de OSM | Revisa `imageSrc` de la CSP y la política de uso de OSM |
 | El chat tarda unos segundos en mostrar mensajes | El WebSocket no conecta y funciona el respaldo por consultas | Revisa `app:chat-server` (`/health`), el bloque `location /ws` de Nginx y `platform.chatWsUrl`; en la consola del navegador busca errores de `WebSocket`/CSP |
 | El WebSocket se cierra a los ~60 s | El proxy corta conexiones inactivas | Sube `proxy_read_timeout` (el navegador manda un latido cada 25 s) |

@@ -58,11 +58,15 @@ $routes->get('robots.txt', 'Seo::robots');
 $routes->get('media/(:segment)/(:segment)', 'Media::show/$1/$2');
 $routes->get('ads/(:num)/ir', 'Ads::click/$1', ['filter' => 'throttle:30,60']);
 
-// Pagos: retorno del usuario, sandbox (solo desarrollo) y webhook del proveedor (sin CSRF; firma HMAC)
+// Pagos: webhook del proveedor (sin CSRF; se valida con el proveedor), retorno del navegador, resultado y sandbox (solo desarrollo).
+// El retorno lo invoca el PROVEEDOR (a veces por POST, desde otro sitio): no usa sesión ni CSRF; confirma con el proveedor y redirige
+// al resultado, que sí es una página con sesión.
 $routes->post('pagos/webhook/(:segment)', 'Payments::webhook/$1');
+$routes->match(['get', 'post'], 'pagos/retorno/(:segment)', 'Payments::back/$1', ['filter' => 'throttle:60,60']);
+$routes->get('pagos/resultado/(:segment)', 'Payments::result/$1', ['filter' => 'auth']);
+$routes->get('pagos/ir/(:segment)', 'Payments::redirectForm/$1', ['filter' => 'auth']);
 $routes->get('pagos/sandbox/(:segment)', 'Payments::sandbox/$1', ['filter' => 'auth']);
 $routes->post('pagos/sandbox/(:segment)', 'Payments::sandboxResolve/$1', ['filter' => 'auth']);
-$routes->get('pagos/retorno/(:segment)', 'Payments::back/$1', ['filter' => 'auth']);
 
 // ---------------------------------------------------------------------------
 // Autenticación

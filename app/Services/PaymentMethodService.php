@@ -103,7 +103,7 @@ class PaymentMethodService
         try {
             $gateway = service('payments')->gateway((string) $row['provider']);
             if ($token !== null && $gateway instanceof RecurringGatewayInterface) {
-                $gateway->removeStoredMethod($token);
+                $gateway->removeStoredMethod($token, $userId);
             }
         } catch (Throwable $e) {
             // Si el proveedor no responde igual se quita de aquí: el cliente manda sobre su medio de pago.

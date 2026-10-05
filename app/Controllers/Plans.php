@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Controllers\Concerns\ChoosesPaymentProvider;
 use CodeIgniter\HTTP\RedirectResponse;
 
 /**
@@ -11,6 +12,8 @@ use CodeIgniter\HTTP\RedirectResponse;
  */
 class Plans extends BaseController
 {
+    use ChoosesPaymentProvider;
+
     public function index(): string
     {
         $plans      = service('plans');
@@ -32,7 +35,7 @@ class Plans extends BaseController
         ]);
     }
 
-    public function subscribe(string $code): RedirectResponse
+    public function subscribe(string $code): RedirectResponse|string
     {
         $user = $this->requireUser();
         $plan = service('plans')->find($code);
@@ -41,8 +44,22 @@ class Plans extends BaseController
             return $this->backWith('error', 'El plan seleccionado no existe.', site_url('planes'));
         }
 
-        $cycle  = $this->request->getPost('cycle') === 'yearly' ? 'yearly' : 'monthly';
-        $result = service('payments')->startPlanCheckout($user, $plan, $cycle, $this->request->getPost('auto_renew') === '1');
+        $cycle     = $this->request->getPost('cycle') === 'yearly' && $plan->price_yearly !== null ? 'yearly' : 'monthly';
+        $autoRenew = $this->request->getPost('auto_renew') === '1';
+
+        // Con varias pasarelas disponibles se pregunta cuál usar; con una sola se va directo.
+        $pick = $this->pickProvider($autoRenew, [
+            'title' => 'Plan ' . $plan->name . ' (' . ($cycle === 'yearly' ? 'anual' : 'mensual') . ')', 'summary' => money($cycle === 'yearly' ? (int) $plan->price_yearly : $plan->price_monthly),
+            'action' => site_url('planes/' . $plan->code . '/suscribir'), 'hidden' => ['cycle' => $cycle] + ($autoRenew ? ['auto_renew' => '1'] : []), 'backUrl' => site_url('planes'),
+        ]);
+        if (isset($pick['error'])) {
+            return $this->backWith('error', $pick['error'], site_url('planes'));
+        }
+        if (isset($pick['view'])) {
+            return $pick['view'];
+        }
+
+        $result = service('payments')->startPlanCheckout($user, $plan, $cycle, $autoRenew, $pick['provider']);
 
         if (! $result['ok']) {
             return $this->backWith('error', $result['error'] ?? 'No pudimos iniciar el pago.', site_url('planes'));

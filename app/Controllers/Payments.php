@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Entities\Payment;
 use App\Services\Payments\MockPaymentGateway;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
- * Retorno de pagos, webhook del proveedor y pasarela SANDBOX (solo desarrollo).
+ * Retorno de pagos, resultado, webhook del proveedor y pasarela SANDBOX (solo desarrollo).
  *
- * El sandbox simula el resultado de un pago para poder probar planes, créditos y promociones
- * sin credenciales reales. Está deshabilitado en producción y deja claro en pantalla que no
- * se cobra dinero. Los resultados reales llegan por el webhook firmado del proveedor.
+ * Quién acredita: solo `PaymentService::settle()`, y solo con lo que el PROVEEDOR confirma (por el webhook o consultándolo
+ * cuando el cliente vuelve). Los parámetros del navegador nunca se creen.
+ *
+ * El sandbox simula el resultado de un pago para poder probar planes, créditos y promociones sin credenciales reales.
+ * Está deshabilitado en producción y deja claro en pantalla que no se cobra dinero.
  */
 class Payments extends BaseController
 {
@@ -48,10 +51,26 @@ class Payments extends BaseController
 
         service('payments')->settle($payment->transaction_id, $status, $payment->provider_reference, $meta);
 
-        return redirect()->to(site_url('pagos/retorno/' . $payment->transaction_id));
+        return redirect()->to(site_url('pagos/resultado/' . $payment->transaction_id));
     }
 
-    public function back(string $transactionId): string
+    /**
+     * Retorno desde el proveedor (GET o POST, normalmente desde OTRO sitio). No usa la sesión: la cookie de sesión no viaja
+     * en un POST entre sitios. Confirma con el proveedor lo que haya pasado y redirige al resultado, que sí es una página
+     * con sesión. Cualquiera puede abrir esta URL, pero solo tiene efecto lo que el proveedor afirma sobre ESTE pago.
+     */
+    public function back(string $transactionId): RedirectResponse
+    {
+        if (preg_match('/^[A-Za-z0-9-]{8,40}$/', $transactionId) === 1) {
+            $params = array_merge($this->request->getGet() ?? [], $this->request->getPost() ?? []);
+            service('payments')->handleReturn($transactionId, $params);
+        }
+
+        return redirect()->to(site_url('pagos/resultado/' . $transactionId));
+    }
+
+    /** Pantalla de resultado de un pago (solo su dueño). */
+    public function result(string $transactionId): string
     {
         $payment = $this->ownPayment($transactionId);
 
@@ -59,8 +78,24 @@ class Payments extends BaseController
     }
 
     /**
-     * Webhook del proveedor: se valida la firma/consulta dentro del adaptador del proveedor.
-     * Es idempotente: reenviar la misma notificación no acredita dos veces.
+     * Webpay exige que el cliente llegue por POST (inscripción Oneclick): esta página envía el formulario sola. Solo la ve
+     * el dueño del pago y solo si el pago aún está pendiente.
+     */
+    public function redirectForm(string $transactionId): ResponseInterface|string
+    {
+        $payment = $this->ownPayment($transactionId);
+        $form    = $payment->metadata['redirect_form'] ?? null;
+
+        if (! is_array($form) || empty($form['action']) || $payment->isFinal()) {
+            return redirect()->to(site_url('pagos/resultado/' . $transactionId));
+        }
+
+        return view('payments/redirect', ['action' => (string) $form['action'], 'fields' => (array) ($form['fields'] ?? []), 'provider' => $payment->provider]);
+    }
+
+    /**
+     * Webhook del proveedor: la validación (firma o consulta al proveedor) ocurre en el adaptador. Es idempotente:
+     * reenviar la misma notificación no acredita dos veces. Un aviso legítimo sin acción se responde 200.
      */
     public function webhook(string $provider): ResponseInterface
     {
@@ -74,6 +109,12 @@ class Payments extends BaseController
             $payload = $this->request->getPost() ?: [];
         }
 
+        // Algunos proveedores (Mercado Pago) mandan el identificador en la URL: se entrega aparte, sin mezclarlo con el cuerpo.
+        $query = $this->request->getGet() ?: [];
+        if ($query !== []) {
+            $payload['query'] = $query;
+        }
+
         $headers = [];
         foreach ($this->request->headers() as $name => $header) {
             $headers[(string) $name] = (string) $header->getValue();
@@ -82,11 +123,11 @@ class Payments extends BaseController
         $result = service('payments')->handleNotification($provider, $payload, $headers);
 
         return $result['ok']
-            ? $this->json(['ok' => true])
+            ? $this->json(['ok' => true] + (! empty($result['ignored']) ? ['ignored' => true] : []))
             : $this->json(['ok' => false, 'error' => 'Notificación rechazada'], 400);
     }
 
-    private function ownPayment(string $transactionId): \App\Entities\Payment
+    private function ownPayment(string $transactionId): Payment
     {
         $payment = service('payments')->find($transactionId);
         if ($payment === null || $payment->user_id !== $this->requireUser()->id) {
@@ -98,7 +139,7 @@ class Payments extends BaseController
 
     private function ensureSandbox(): void
     {
-        if (ENVIRONMENT === 'production' || config('Payments')->driver !== 'mock') {
+        if (ENVIRONMENT === 'production' || ! in_array('mock', service('payments')->enabledProviders(), true)) {
             throw PageNotFoundException::forPageNotFound();
         }
     }

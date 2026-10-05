@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Account;
 
 use App\Controllers\BaseController;
+use App\Controllers\Concerns\ChoosesPaymentProvider;
 use CodeIgniter\HTTP\RedirectResponse;
 
 /**
@@ -12,6 +13,8 @@ use CodeIgniter\HTTP\RedirectResponse;
  */
 class Credits extends BaseController
 {
+    use ChoosesPaymentProvider;
+
     public function index(): string
     {
         $user = $this->requireUser();
@@ -23,7 +26,7 @@ class Credits extends BaseController
         ]);
     }
 
-    public function buy(int $packageId): RedirectResponse
+    public function buy(int $packageId): RedirectResponse|string
     {
         $user    = $this->requireUser();
         $package = model(\App\Models\CreditPackageModel::class)->find($packageId);
@@ -32,7 +35,18 @@ class Credits extends BaseController
             return $this->backWith('error', 'El paquete no existe.', site_url('cuenta/creditos'));
         }
 
-        $result = service('payments')->startCreditsCheckout($user, $package);
+        $pick = $this->pickProvider(false, [
+            'title' => 'Paquete de créditos ' . $package['name'], 'summary' => money((int) $package['price_clp']),
+            'action' => site_url('cuenta/creditos/comprar/' . $packageId), 'hidden' => [], 'backUrl' => site_url('cuenta/creditos'),
+        ]);
+        if (isset($pick['error'])) {
+            return $this->backWith('error', $pick['error'], site_url('cuenta/creditos'));
+        }
+        if (isset($pick['view'])) {
+            return $pick['view'];
+        }
+
+        $result = service('payments')->startCreditsCheckout($user, $package, $pick['provider']);
 
         return $result['ok'] ? redirect()->to($result['url']) : $this->backWith('error', $result['error'] ?? 'No pudimos iniciar el pago.', site_url('cuenta/creditos'));
     }

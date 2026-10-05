@@ -108,7 +108,7 @@ class MockPaymentGateway implements RecurringGatewayInterface
         return ['status' => 'failed', 'provider_reference' => null, 'failure_reason' => 'Cobro no confirmado (simulado)'];
     }
 
-    public function removeStoredMethod(string $methodToken): void
+    public function removeStoredMethod(string $methodToken, int $userId): void
     {
         // Nada que borrar: el sandbox no guarda nada.
     }

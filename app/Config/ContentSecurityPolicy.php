@@ -134,6 +134,13 @@ class ContentSecurityPolicy extends BaseConfig
         parent::__construct();
 
         // El WebSocket del chat vive en otro origen (ws:// o wss://) y 'self' no lo cubre en todos los navegadores.
+        // Webpay Oneclick exige que el cliente llegue a Transbank enviando un formulario por POST (página /pagos/ir).
+        $payments = config(Payments::class);
+        if ($payments->webpayOneclickCommerceCode !== '' && $payments->webpayOneclickApiKey !== '' && $payments->webpayOneclickChildCode !== '') {
+            $production = $payments->webpayEnvironment !== '' ? $payments->webpayEnvironment === 'production' : ENVIRONMENT === 'production';
+            $this->formAction = ['self', $production ? 'https://webpay3g.transbank.cl' : 'https://webpay3gint.transbank.cl'];
+        }
+
         $url   = (string) config(Platform::class)->chatWsUrl;
         $parts = $url !== '' ? parse_url($url) : false;
         if (is_array($parts) && isset($parts['scheme'], $parts['host']) && in_array($parts['scheme'], ['ws', 'wss'], true)) {

@@ -158,7 +158,7 @@ final class SecurityTest extends AppTestCase
 
         $this->loginAs($stranger);
         $this->assertSame(404, $this->httpStatus('get', '/pagos/sandbox/' . $payment->transaction_id));
-        $this->assertSame(404, $this->httpStatus('get', '/pagos/retorno/' . $payment->transaction_id));
+        $this->assertSame(404, $this->httpStatus('get', '/pagos/resultado/' . $payment->transaction_id), 'El resultado de un pago solo lo ve su dueño.');
         $this->assertSame(404, $this->httpStatus('get', '/media/' . $doc->uuid . '/large'), 'Los documentos de identidad no se sirven a terceros.');
         $this->assertSame(404, $this->httpStatus('get', '/media/' . $doc->uuid . '/original'));
 
@@ -168,6 +168,7 @@ final class SecurityTest extends AppTestCase
         $this->loginAs($owner);
         $this->assertSame(200, $this->httpStatus('get', '/media/' . $doc->uuid . '/large'));
         $this->assertSame(200, $this->httpStatus('get', '/pagos/sandbox/' . $payment->transaction_id));
+        $this->assertSame(200, $this->httpStatus('get', '/pagos/resultado/' . $payment->transaction_id));
     }
 
     public function testImagesInReviewAreOnlyVisibleToTheirOwnerAndModerators(): void

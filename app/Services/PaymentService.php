@@ -8,8 +8,10 @@ use App\Entities\Payment;
 use App\Entities\Plan;
 use App\Entities\User;
 use App\Models\PaymentModel;
+use App\Services\Payments\BrowserReturnInterface;
 use App\Services\Payments\GatewayFactory;
 use App\Services\Payments\GatewayNotConfiguredException;
+use App\Services\Payments\IgnoredNotificationException;
 use App\Services\Payments\InvalidNotificationException;
 use App\Services\Payments\PaymentGatewayInterface;
 use App\Services\Payments\RecurringGatewayInterface;
@@ -36,17 +38,109 @@ class PaymentService
         return ($this->factory ?? new GatewayFactory())->isAvailable();
     }
 
+    /**
+     * Estado de cada proveedor para el panel de administración (sin revelar credenciales): habilitado, con credenciales,
+     * entorno y si permite renovación automática. Qué falta se indica con el nombre de la variable de `.env`.
+     *
+     * @return list<array{code: string, label: string, enabled: bool, configured: bool, available: bool, recurring: bool, environment: string, missing: list<string>}>
+     */
+    public function providerStatus(): array
+    {
+        $factory = $this->factory ?? new GatewayFactory();
+        $c       = $factory->config();
+        $enabled = $factory->enabled();
+        $out     = [];
+
+        $required = [
+            'webpay'      => ['payments.webpayCommerceCode' => $c->webpayCommerceCode, 'payments.webpayApiKey' => $c->webpayApiKey],
+            'flow'        => ['payments.flowApiKey' => $c->flowApiKey, 'payments.flowSecretKey' => $c->flowSecretKey],
+            'mercadopago' => ['payments.mercadopagoAccessToken' => $c->mercadopagoAccessToken],
+            'mock'        => [],
+        ];
+
+        foreach ($c->providers as $code => $meta) {
+            if ($code === 'mock' && ! in_array('mock', $enabled, true)) {
+                continue;   // el sandbox solo se muestra si alguien lo habilitó a propósito
+            }
+
+            $configured = $factory->isConfigured($code);
+            $recurring  = false;
+            if ($configured) {
+                try {
+                    $gateway   = $factory->make($code);
+                    $recurring = $gateway instanceof RecurringGatewayInterface && $gateway->supportsRecurring();
+                } catch (GatewayNotConfiguredException) {
+                    $configured = false;
+                }
+            }
+
+            $environment = match ($code) {
+                'webpay'      => $c->webpayEnvironment !== '' ? $c->webpayEnvironment : (ENVIRONMENT === 'production' ? 'production' : 'integration'),
+                'flow'        => $c->flowEnvironment !== '' ? $c->flowEnvironment : (ENVIRONMENT === 'production' ? 'production' : 'sandbox'),
+                'mercadopago' => str_starts_with($c->mercadopagoAccessToken, 'TEST-') ? 'test' : 'production',
+                default       => 'sandbox',
+            };
+
+            $out[] = [
+                'code' => $code, 'label' => (string) ($meta['label'] ?? $code), 'enabled' => in_array($code, $enabled, true), 'configured' => $configured,
+                'available' => in_array($code, $enabled, true) && $configured, 'recurring' => $recurring, 'environment' => $environment,
+                'missing' => array_keys(array_filter($required[$code] ?? [], static fn (string $v): bool => $v === '')),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** @return list<string> proveedores habilitados en `payments.driver` (tengan o no credenciales) */
+    public function enabledProviders(): array
+    {
+        return ($this->factory ?? new GatewayFactory())->enabled();
+    }
+
+    /**
+     * Proveedores que se le ofrecen hoy al cliente (habilitados y con credenciales), en orden.
+     *
+     * @param bool $recurringOnly solo los que pueden guardar una tarjeta y cobrarla sin el cliente (renovación automática)
+     *
+     * @return list<array{code: string, label: string, hint: string, recurring: bool}>
+     */
+    public function providers(bool $recurringOnly = false): array
+    {
+        $factory = $this->factory ?? new GatewayFactory();
+        $out     = [];
+
+        foreach ($factory->available() as $code) {
+            try {
+                $gateway = $factory->make($code);
+            } catch (GatewayNotConfiguredException) {
+                continue;
+            }
+
+            $recurring = $gateway instanceof RecurringGatewayInterface && $gateway->supportsRecurring();
+            if ($recurringOnly && ! $recurring) {
+                continue;
+            }
+
+            $meta  = $factory->config()->providers[$code] ?? [];
+            $out[] = ['code' => $code, 'label' => (string) ($meta['label'] ?? $code), 'hint' => (string) ($meta['hint'] ?? ''), 'recurring' => $recurring];
+        }
+
+        return $out;
+    }
+
     // ------------------------------------------------------------------
     // Inicio de compras
     // ------------------------------------------------------------------
 
     /**
+     * @param string|null $provider proveedor elegido por el cliente (null = el primero disponible)
+     *
      * @return array{ok: bool, error?: string, payment?: Payment, url?: string}
      */
-    public function startPlanCheckout(User $user, Plan $plan, string $cycle = 'monthly', bool $autoRenew = false): array
+    public function startPlanCheckout(User $user, Plan $plan, string $cycle = 'monthly', bool $autoRenew = false, ?string $provider = null): array
     {
         if ($autoRenew && ! $this->isRecurringAvailable()) {
-            return ['ok' => false, 'error' => 'La renovación automática no está disponible con la pasarela de pago actual.'];
+            return ['ok' => false, 'error' => 'La renovación automática no está disponible con las pasarelas de pago actuales.'];
         }
 
         if ($plan->isFree()) {
@@ -64,6 +158,7 @@ class PaymentService
             'plan_id'     => $plan->id,
             'description' => 'Plan ' . $plan->name . ' (' . ($cycle === 'yearly' ? 'anual' : 'mensual') . ')',
             'meta'        => ['plan_code' => $plan->code, 'cycle' => $cycle] + ($autoRenew ? ['auto_renew' => true, 'save_method' => true] : []),
+            'provider'    => $provider,
         ]);
     }
 
@@ -73,10 +168,10 @@ class PaymentService
      *
      * @return array{ok: bool, error?: string, payment?: Payment, url?: string}
      */
-    public function startCardUpdate(User $user, \App\Entities\Subscription $subscription): array
+    public function startCardUpdate(User $user, \App\Entities\Subscription $subscription, ?string $provider = null): array
     {
         if (! $this->isRecurringAvailable()) {
-            return ['ok' => false, 'error' => 'La renovación automática no está disponible con la pasarela de pago actual.'];
+            return ['ok' => false, 'error' => 'La renovación automática no está disponible con las pasarelas de pago actuales.'];
         }
 
         if ($subscription->user_id !== $user->id || ! in_array($subscription->status, ['active', 'past_due'], true)) {
@@ -86,19 +181,14 @@ class PaymentService
         return $this->start($user, 'other', 0, [
             'description' => 'Método de pago para la renovación automática',
             'meta'        => ['card_update' => true, 'save_method' => true, 'subscription_id' => $subscription->id],
+            'provider'    => $provider,
         ]);
     }
 
-    /** ¿La pasarela activa puede guardar medios de pago y cobrarlos sin el cliente presente? */
+    /** ¿Alguna pasarela disponible puede guardar medios de pago y cobrarlos sin el cliente presente? */
     public function isRecurringAvailable(): bool
     {
-        try {
-            $gateway = $this->gateway();
-        } catch (GatewayNotConfiguredException) {
-            return false;
-        }
-
-        return $gateway instanceof RecurringGatewayInterface && $gateway->supportsRecurring();
+        return $this->providers(true) !== [];
     }
 
     /**
@@ -106,7 +196,7 @@ class PaymentService
      *
      * @return array{ok: bool, error?: string, payment?: Payment, url?: string}
      */
-    public function startCreditsCheckout(User $user, array $package): array
+    public function startCreditsCheckout(User $user, array $package, ?string $provider = null): array
     {
         if (empty($package['is_active'])) {
             return ['ok' => false, 'error' => 'Este paquete ya no está disponible.'];
@@ -116,6 +206,7 @@ class PaymentService
             'credit_package_id' => (int) $package['id'],
             'description'       => 'Paquete de créditos ' . $package['name'],
             'meta'              => ['credits' => (int) $package['credits'] + (int) $package['bonus_credits']],
+            'provider'          => $provider,
         ]);
     }
 
@@ -129,12 +220,14 @@ class PaymentService
      * @param array<string, mixed>  $payload
      * @param array<string, string> $headers
      *
-     * @return array{ok: bool, error?: string, payment?: Payment}
+     * @return array{ok: bool, error?: string, payment?: Payment, ignored?: bool}
      */
     public function handleNotification(string $provider, array $payload, array $headers = []): array
     {
         try {
             $data = $this->gateway($provider)->parseNotification($payload, $headers);
+        } catch (IgnoredNotificationException) {
+            return ['ok' => true, 'ignored' => true];   // aviso legítimo sin acción: se responde 200 para que no lo reintenten
         } catch (InvalidNotificationException|GatewayNotConfiguredException $e) {
             log_message('warning', 'Webhook de pago rechazado: ' . $e->getMessage());
 
@@ -149,7 +242,7 @@ class PaymentService
             return ['ok' => false, 'error' => 'La notificación no corresponde al proveedor de la transacción.'];
         }
 
-        $payment = $this->settle($data['transaction_id'], $data['status'], $data['provider_reference'], ['notified_amount' => $data['amount'], 'method' => $data['method'] ?? null]);
+        $payment = $this->settle($data['transaction_id'], $data['status'], $data['provider_reference'], ['notified_amount' => $data['amount'], 'method' => $data['method'] ?? null] + ($data['meta'] ?? []));
 
         return $payment === null ? ['ok' => false, 'error' => 'Transacción desconocida.'] : ['ok' => true, 'payment' => $payment];
     }
@@ -303,7 +396,7 @@ class PaymentService
     private function start(User $user, string $purpose, int $amount, array $options): array
     {
         try {
-            $gateway = $this->gateway();
+            $gateway = $this->checkoutGateway($options['provider'] ?? null, ! empty($options['meta']['save_method']));
         } catch (GatewayNotConfiguredException $e) {
             return ['ok' => false, 'error' => $e->getMessage()];
         }
@@ -330,21 +423,107 @@ class PaymentService
             $checkout = $gateway->createCheckout($payment, [
                 'description' => $options['description'] ?? '',
                 'email'       => $user->email,
+                'name'        => $user->fullName(),
                 'return_url'  => site_url('pagos/retorno/' . $payment->transaction_id),
+                'notify_url'  => site_url('pagos/webhook/' . $gateway->name()),
                 'cancel_url'  => site_url('planes'),
                 'save_method' => ! empty($options['meta']['save_method']),
             ]);
         } catch (Throwable $e) {
             $model->update($payment->id, ['status' => 'failed', 'failure_reason' => mb_substr($e->getMessage(), 0, 255)]);
-            log_message('error', 'Error creando checkout: ' . $e->getMessage());
+            log_message('error', 'Error creando checkout (' . $gateway->name() . '): ' . $e->getMessage());
 
             return ['ok' => false, 'error' => 'No pudimos iniciar el pago. Intenta nuevamente en unos minutos.'];
         }
 
-        $model->update($payment->id, ['provider_reference' => $checkout['provider_reference']]);
-        service('audit')->log('payment_started', 'payment', $payment->id, [], ['amount' => $amount, 'purpose' => $purpose], [], $user->id);
+        // Datos que el proveedor pide recordar para el retorno (flujo usado, cliente creado...) y, si exige que el cliente
+        // llegue por POST, el formulario que lo envia (lo sirve /pagos/ir).
+        $metadata = array_merge($payment->metadata ?? [], $checkout['meta'] ?? [], isset($checkout['form']) ? ['redirect_form' => $checkout['form']] : []);
+        $model->update($payment->id, ['provider_reference' => $checkout['provider_reference'], 'metadata' => $metadata]);
+        service('audit')->log('payment_started', 'payment', $payment->id, [], ['amount' => $amount, 'purpose' => $purpose, 'provider' => $gateway->name()], [], $user->id);
 
-        return ['ok' => true, 'payment' => $model->find($payment->id), 'url' => $checkout['redirect_url']];
+        $url = isset($checkout['form']) ? site_url('pagos/ir/' . $payment->transaction_id) : $checkout['redirect_url'];
+
+        return ['ok' => true, 'payment' => $model->find($payment->id), 'url' => $url];
+    }
+
+    /**
+     * Pasarela para una compra NUEVA: la elegida por el cliente (debe estar disponible) o, si no eligio, la primera
+     * disponible que sirva (con renovacion automatica, la primera que la soporte).
+     *
+     * @throws GatewayNotConfiguredException
+     */
+    private function checkoutGateway(?string $provider, bool $needsRecurring): PaymentGatewayInterface
+    {
+        $factory   = $this->factory ?? new GatewayFactory();
+        $available = $factory->available();
+        $supports  = static fn (PaymentGatewayInterface $g): bool => ! $needsRecurring || ($g instanceof RecurringGatewayInterface && $g->supportsRecurring());
+
+        if ($provider === null || $provider === '') {
+            foreach ($available as $code) {
+                $gateway = $factory->make($code);
+                if ($supports($gateway)) {
+                    return $gateway;
+                }
+            }
+
+            throw new GatewayNotConfiguredException($available === []
+                ? 'Los pagos no están disponibles en este momento.'
+                : 'La renovación automática no está disponible con las pasarelas de pago actuales.');
+        }
+
+        if (! in_array($provider, $available, true)) {
+            throw new GatewayNotConfiguredException('Ese medio de pago no está disponible.');
+        }
+
+        $gateway = $factory->make($provider);
+        if (! $supports($gateway)) {
+            throw new GatewayNotConfiguredException('Ese medio de pago no admite renovación automática.');
+        }
+
+        return $gateway;
+    }
+
+    /**
+     * Resultado de un pago cuando el cliente VUELVE del proveedor (Webpay, Flow, Mercado Pago). Lo que trae el navegador
+     * no se cree: el adaptador consulta o confirma con el proveedor y esto solo liquida lo que el proveedor afirma. Es
+     * seguro llamarlo varias veces (recargas, webhook y retorno a la vez): settle() es idempotente.
+     *
+     * @param array<string, mixed> $params parametros del retorno (GET + POST)
+     */
+    public function handleReturn(string $transactionId, array $params): ?Payment
+    {
+        $payment = $this->find($transactionId);
+        if ($payment === null || $payment->isFinal()) {
+            return $payment;
+        }
+
+        try {
+            $gateway = $this->gateway($payment->provider);
+        } catch (GatewayNotConfiguredException) {
+            return $payment;
+        }
+
+        if (! $gateway instanceof BrowserReturnInterface) {
+            return $payment;   // el resultado llega por webhook (o por el sandbox)
+        }
+
+        try {
+            $data = $gateway->handleReturn($payment, $params);
+        } catch (Throwable $e) {
+            // No se pudo confirmar con el proveedor: el pago sigue pendiente y se puede volver a revisar.
+            log_message('error', "Retorno de {$payment->provider} para {$transactionId}: " . $e->getMessage());
+
+            return $payment;
+        }
+
+        if ($data['status'] === 'pending') {
+            return $payment;
+        }
+
+        $meta = array_filter(['notified_amount' => $data['amount'] ?? null, 'method' => $data['method'] ?? null, 'failure' => $data['failure_reason'] ?? null], static fn ($v): bool => $v !== null);
+
+        return $this->settle($payment->transaction_id, $data['status'], $data['provider_reference'], $meta + ($data['meta'] ?? []));
     }
 
     /** Crea el documento tributario pendiente. Un fallo aquí nunca debe afectar el pago ya acreditado. */

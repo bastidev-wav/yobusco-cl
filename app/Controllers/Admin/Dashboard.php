@@ -78,7 +78,7 @@ class Dashboard extends AdminController
             'queue' => ['ok' => true, 'detail' => 'Driver: ' . $cfg->queueDriver],
             'mail'  => ['ok' => $cfg->mailDriver !== 'log' || ENVIRONMENT !== 'production', 'detail' => 'Driver: ' . $cfg->mailDriver],
             'sms'   => ['ok' => $cfg->smsDriver !== 'log' || ENVIRONMENT !== 'production', 'detail' => 'Driver: ' . $cfg->smsDriver],
-            'pay'   => ['ok' => service('payments')->isAvailable(), 'detail' => 'Pasarela: ' . config('Payments')->driver],
+            'pay'   => ['ok' => service('payments')->isAvailable(), 'detail' => service('payments')->isAvailable() ? 'Pasarelas: ' . implode(', ', array_column(service('payments')->providers(), 'code')) : 'Sin pasarela con credenciales'],
             'gd'    => ['ok' => function_exists('imagewebp'), 'detail' => function_exists('imagewebp') ? 'GD con soporte WebP' : 'GD sin WebP: se usará JPEG'],
         ];
 

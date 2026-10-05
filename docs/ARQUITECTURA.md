@@ -275,7 +275,7 @@ Open Graph. Se ejecuta a mano cuando cambia el logo.
 
 | Quiero… | Implemento / modifico |
 |---|---|
-| Un proveedor de pago nuevo | `PaymentGatewayInterface` + `GatewayFactory` (ver `PAGOS.md`); con cobro recurrente, `RecurringGatewayInterface` |
+| Un proveedor de pago nuevo | `PaymentGatewayInterface` (+ `BrowserReturnInterface`, `RecurringGatewayInterface`) + `GatewayFactory` (ver `PAGOS.md` §5; ya existen Webpay, Flow y Mercado Pago) |
 | Otro motor de búsqueda | `SearchEngineInterface` + `SearchEngineFactory` (ya existen `database` y `meilisearch`) |
 | Otro proveedor de IA | `Ai/AiProviderInterface` + servicio `aiProvider` (hoy: Anthropic) |
 | Otro antivirus | `Antivirus/MalwareScannerInterface` + servicio `malwareScanner` (hoy: ClamAV) |

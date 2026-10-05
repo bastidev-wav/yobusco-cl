@@ -48,7 +48,7 @@ class Payments extends AdminController
         return $this->render('payments', 'Pagos', [
             'rows' => $rows, 'total' => $total, 'totals' => $totals, 'page' => $this->pageNumber(), 'pages' => $this->pages($total),
             'params' => $this->filters(['q', 'estado', 'concepto', 'desde', 'hasta']), 'q' => $q, 'status' => $status, 'purpose' => $purpose, 'from' => $from, 'to' => $to,
-            'driver' => config('Payments')->driver, 'canRefund' => service('auth')->can('subscriptions.manage'),
+            'providers' => service('payments')->providerStatus(), 'canRefund' => service('auth')->can('subscriptions.manage'),
         ]);
     }
 

@@ -18,7 +18,7 @@ Documentación adicional:
 | Documento | Contenido |
 |---|---|
 | [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) | Capas, módulos, base de datos, seguridad, búsqueda, colas, extensión |
-| [`docs/PAGOS.md`](docs/PAGOS.md) | Pasarelas de pago desacopladas: sandbox, webhook, cómo integrar Webpay / Flow / Mercado Pago, renovación automática |
+| [`docs/PAGOS.md`](docs/PAGOS.md) | Webpay, Flow y Mercado Pago (cada botón aparece solo con sus credenciales), retorno y webhooks, sandbox, renovación automática |
 | [`docs/API.md`](docs/API.md) | API pública `/api/v1` (tokens, publicaciones, búsqueda) y webhooks firmados, con ejemplos |
 | [`docs/INTEGRACIONES.md`](docs/INTEGRACIONES.md) | Chat en tiempo real, Meilisearch, ClamAV, moderación de imágenes externa, IA y 2FA: activación y pruebas de humo |
 | [`docs/FACTURACION.md`](docs/FACTURACION.md) | Boleta y factura electrónica (SII) sin proveedor externo: emisión asistida hoy y automatización a futuro |
@@ -118,8 +118,9 @@ Todas están documentadas en [`.env.example`](.env.example). **Nunca** subas `.e
 | `platform.mailDriver` | `log` (guarda el HTML en `writable/mail/`) o `smtp` (+ `email.*`) |
 | `platform.smsDriver` | `log` (desarrollo). Para SMS real implementar `SmsGatewayInterface` |
 | `platform.storageDisk` | `local` (`writable/uploads`) |
-| `payments.driver` | `mock` (sandbox, solo no-producción) · `webpay` · `flow` · `mercadopago` — ver `docs/PAGOS.md` |
-| `payments.webhookSecret` | Secreto HMAC del webhook de pagos |
+| `payments.driver` | Lista de pasarelas habilitadas: `webpay,flow,mercadopago` (por defecto). Cada una se ofrece solo si tiene sus credenciales. `mock` (sandbox) solo fuera de producción |
+| `payments.webpay*` · `payments.flow*` · `payments.mercadopago*` | Credenciales y entorno de cada proveedor — ver `docs/PAGOS.md` §4 |
+| `payments.webhookSecret` | Secreto HMAC del webhook de la pasarela de prueba |
 | `moderation.imageProviders` | Proveedores de moderación de imágenes en orden: `hash,local` (+ `google_vision`, `rekognition`) |
 | `moderation.googleVisionApiKey` · `moderation.aws*` | Credenciales de los proveedores externos de imágenes (opcionales) |
 | `ai.apiKey` · `ai.model` | Clave del proveedor de IA (Anthropic) para el asistente de redacción; sin clave queda apagado |
@@ -204,7 +205,7 @@ límites). **Destacar** una publicación se ofrece **al publicar, en todos los p
 muestra el precio calculado según el plan del usuario (los planes pagos tienen descuento) y los créditos
 disponibles; también se puede destacar después desde *Mis publicaciones*.
 
-**Renovación automática**: si la pasarela activa soporta cobro recurrente, el cliente puede marcar «Renovar
+**Renovación automática**: si alguna pasarela disponible soporta cobro recurrente (Flow; Webpay con Oneclick), el cliente puede marcar «Renovar
 automáticamente» al contratar (o activarla después). Se guarda solo el token del proveedor (cifrado), se cobra al
 vencer, un rechazo se reintenta a los +3 y +7 días conservando los beneficios, y nunca se cobra dos veces. Ver
 [`docs/PAGOS.md`](docs/PAGOS.md) §7.
@@ -244,7 +245,7 @@ Resumen (detalle en [`docs/OPERACION.md`](docs/OPERACION.md)):
 1. El *document root* del servidor web apunta **solo** a `public/`.
 2. `CI_ENVIRONMENT = production`, `app.forceGlobalSecureRequests = true`, `cookie.secure = true`.
 3. Claves propias: `encryption.key` y `platform.rutPepper` (guárdalas en un gestor de secretos y respáldalas).
-4. `payments.driver` con un proveedor **real** (el `mock` se desactiva solo en producción) y `payments.webhookSecret`.
+4. Credenciales de al menos un proveedor **real** en `.env` (Webpay, Flow o Mercado Pago; el `mock` se desactiva solo en producción) y, en Mercado Pago, la clave de sus webhooks.
 5. `platform.mailDriver = smtp` con credenciales reales; `platform.queueDriver = database`.
 6. `php spark migrate` y `php spark db:seed DatabaseSeeder` (nunca `DemoSeeder`).
 7. Programar:
@@ -265,10 +266,10 @@ servicio verdadero ([`docs/INTEGRACIONES.md`](docs/INTEGRACIONES.md)).
 
 **Pendientes de tu lado (credenciales y decisiones):**
 
-- **Pasarela de pago real (Webpay, Flow, Mercado Pago)**: la interfaz, la configuración, el webhook firmado, la
-  liquidación idempotente y la renovación automática existen; falta el adaptador del proveedor elegido (guía paso a
-  paso en `docs/PAGOS.md`). Hasta entonces los botones de compra usan el *sandbox* en desarrollo y se deshabilitan en
-  producción, y la casilla «Renovar automáticamente» no aparece.
+- **Credenciales de las pasarelas**: Webpay, Flow y Mercado Pago están implementados y habilitados; cada botón de pago
+  aparece solo cuando sus credenciales están en `.env` (hoy, en producción, ninguno hasta que las pongas). Falta la
+  *prueba de humo* con los entornos de prueba reales de cada proveedor (`docs/PAGOS.md` §4). Mercado Pago no ofrece
+  renovación automática; Webpay la ofrece solo si contratas Oneclick con Transbank.
 - **Emisión automática de boleta/factura ante el SII**: hoy hay *emisión asistida* (cada pago crea un documento
   pendiente con todo calculado; el equipo lo emite en el sistema gratuito del SII y registra folio + PDF; los
   reembolsos generan notas de crédito). Automatizarlo requiere certificado digital y folios de la empresa

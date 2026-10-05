@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Account;
 
 use App\Controllers\BaseController;
+use App\Controllers\Concerns\ChoosesPaymentProvider;
 use CodeIgniter\HTTP\RedirectResponse;
 use Config\Features;
 
@@ -13,6 +14,8 @@ use Config\Features;
  */
 class Plan extends BaseController
 {
+    use ChoosesPaymentProvider;
+
     public function index(): string
     {
         $user = $this->requireUser();
@@ -34,7 +37,7 @@ class Plan extends BaseController
     }
 
     /** Registrar o cambiar la tarjeta de la renovación automática (el proveedor la guarda; aquí nunca se ve). */
-    public function cardUpdate(): RedirectResponse
+    public function cardUpdate(): RedirectResponse|string
     {
         $user = $this->requireUser();
         $sub  = service('plans')->activeSubscription($user->id);
@@ -43,7 +46,17 @@ class Plan extends BaseController
             return $this->backWith('warning', 'No tienes una suscripción activa.', site_url('cuenta/plan'));
         }
 
-        $result = service('payments')->startCardUpdate($user, $sub);
+        $pick = $this->pickProvider(true, [
+            'title' => 'Registrar la tarjeta de tu renovación automática', 'summary' => '', 'action' => site_url('cuenta/plan/renovacion/tarjeta'), 'hidden' => [], 'backUrl' => site_url('cuenta/plan'),
+        ]);
+        if (isset($pick['error'])) {
+            return $this->backWith('error', $pick['error'], site_url('cuenta/plan'));
+        }
+        if (isset($pick['view'])) {
+            return $pick['view'];
+        }
+
+        $result = service('payments')->startCardUpdate($user, $sub, $pick['provider']);
 
         return $result['ok'] ? redirect()->to($result['url']) : $this->backWith('error', $result['error'] ?? 'No pudimos iniciar el registro de la tarjeta.', site_url('cuenta/plan'));
     }

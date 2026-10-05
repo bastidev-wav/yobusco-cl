@@ -441,12 +441,22 @@ final class RecurringBillingTest extends AppTestCase
         $this->assertSame('plus', service('plans')->planFor($user->id)->code);
         $this->assertSame(0, $this->notified($user, 'No pudimos cobrar'), 'No se alarma al cliente por algo que no es culpa suya.');
 
+        // El cobro NO se da por fallido: pudo haberse hecho (tiempo agotado después de aprobar). Queda pendiente.
         $charges = $this->charges($sub);
         $this->assertCount(1, $charges);
-        $this->assertSame('failed', $charges[0]['status']);
-        $this->assertSame('Sin respuesta de la pasarela', $charges[0]['failure_reason']);
+        $this->assertSame('pending', $charges[0]['status']);
 
-        // Cuando el proveedor vuelve (aquí: otra tarjeta), el cobro se completa con un id distinto.
+        // Mientras siga pendiente y reciente no se inicia otro cobro.
+        $this->skipWaiting($sub);
+        $this->assertSame(0, service('billing')->renewDue()['charged']);
+        $this->assertCount(1, $this->charges($sub));
+
+        // Una hora después se concilia con el proveedor (el sandbox no recuerda cobros: queda como no cobrado).
+        db_connect()->table('payments')->where('id', $charges[0]['id'])->update(['created_at' => now_db(-3600)]);
+        $this->assertSame(1, service('billing')->renewDue()['failed']);
+        $this->assertSame('failed', $this->charges($sub)[0]['status']);
+
+        // Cuando el cliente cambia a una tarjeta que funciona, el cobro se completa con un id distinto.
         $card = service('paymentMethods')->store($user->id, 'mock', ['token' => MockPaymentGateway::tokenFor('ok'), 'last4' => '4242']);
         service('plans')->enableAutoRenew($sub->id, $card);
         $this->assertSame(1, service('billing')->renewDue()['charged']);
@@ -454,6 +464,159 @@ final class RecurringBillingTest extends AppTestCase
         $charges = $this->charges($sub);
         $this->assertCount(2, $charges);
         $this->assertNotSame($charges[0]['transaction_id'], $charges[1]['transaction_id']);
+    }
+
+    public function testATimedOutChargeThatActuallyWentThroughIsReconciledAndNeverChargedTwice(): void
+    {
+        // Proveedor que cobra pero no alcanza a responder (tiempo agotado) y que luego confirma el cobro al consultarlo.
+        $provider = new class implements \App\Services\Payments\RecurringGatewayInterface {
+            public int $charges = 0;
+
+            public function name(): string
+            {
+                return 'mock';
+            }
+
+            public function createCheckout(Payment $payment, array $context): array
+            {
+                return ['redirect_url' => 'https://x.example/', 'provider_reference' => 'R'];
+            }
+
+            public function parseNotification(array $payload, array $headers = []): array
+            {
+                return [];
+            }
+
+            public function supportsRecurring(): bool
+            {
+                return true;
+            }
+
+            public function chargeStoredMethod(string $methodToken, Payment $payment, array $context = []): array
+            {
+                $this->charges++;
+
+                throw new \RuntimeException('cURL error 28: Operation timed out');
+            }
+
+            public function lookupCharge(string $transactionId): array
+            {
+                return ['status' => 'paid', 'provider_reference' => 'AUTH-77', 'failure_reason' => null];
+            }
+
+            public function removeStoredMethod(string $methodToken, int $userId): void
+            {
+            }
+        };
+
+        [, $sub] = $this->subscribe();
+        $this->expirePeriod($sub);
+
+        $factory = new class ($provider) extends GatewayFactory {
+            public function __construct(private readonly \App\Services\Payments\PaymentGatewayInterface $gateway)
+            {
+            }
+
+            public function make(?string $driver = null): \App\Services\Payments\PaymentGatewayInterface
+            {
+                return $this->gateway;
+            }
+
+            public function available(): array
+            {
+                return ['mock'];
+            }
+        };
+        Services::injectMock('payments', new PaymentService($factory));
+
+        $this->assertSame(1, service('billing')->renewDue()['errors']);
+        $this->assertSame(1, $provider->charges);
+
+        // Una hora después, el ciclo siguiente concilia: el proveedor sí cobró.
+        db_connect()->table('payments')->where('transaction_id', $this->charges($sub)[0]['transaction_id'])->update(['created_at' => now_db(-3600)]);
+        $this->skipWaiting($sub);
+        $this->assertSame(1, service('billing')->renewDue()['charged']);
+
+        $this->assertSame(1, $provider->charges, 'No se volvió a cobrar: se confirmó el cobro que ya existía.');
+        $charges = $this->charges($sub);
+        $this->assertCount(1, $charges);
+        $this->assertSame('paid', $charges[0]['status']);
+        $this->assertSame('active', $this->fresh($sub)->status);
+        $this->assertGreaterThan(time(), $this->fresh($sub)->current_period_end->getTimestamp());
+    }
+
+    public function testAChargeThePaymentProviderStillHasPendingIsNotMarkedAsFailed(): void
+    {
+        $provider = new class implements \App\Services\Payments\RecurringGatewayInterface {
+            public function name(): string
+            {
+                return 'mock';
+            }
+
+            public function createCheckout(Payment $payment, array $context): array
+            {
+                return ['redirect_url' => 'https://x.example/', 'provider_reference' => 'R'];
+            }
+
+            public function parseNotification(array $payload, array $headers = []): array
+            {
+                return [];
+            }
+
+            public function supportsRecurring(): bool
+            {
+                return true;
+            }
+
+            public function chargeStoredMethod(string $methodToken, Payment $payment, array $context = []): array
+            {
+                return ['status' => 'pending', 'provider_reference' => null, 'failure_reason' => null];
+            }
+
+            public function lookupCharge(string $transactionId): array
+            {
+                return ['status' => 'pending', 'provider_reference' => null, 'failure_reason' => null];
+            }
+
+            public function removeStoredMethod(string $methodToken, int $userId): void
+            {
+            }
+        };
+
+        [$user, $sub] = $this->subscribe();
+        $this->expirePeriod($sub);
+
+        $factory = new class ($provider) extends GatewayFactory {
+            public function __construct(private readonly \App\Services\Payments\PaymentGatewayInterface $gateway)
+            {
+            }
+
+            public function make(?string $driver = null): \App\Services\Payments\PaymentGatewayInterface
+            {
+                return $this->gateway;
+            }
+
+            public function available(): array
+            {
+                return ['mock'];
+            }
+        };
+        Services::injectMock('payments', new PaymentService($factory));
+
+        $this->assertSame(1, service('billing')->renewDue()['skipped']);
+        $after = $this->fresh($sub);
+        $this->assertSame('past_due', $after->status);
+        $this->assertSame(0, $after->renewal_attempts, 'Un cobro por confirmar no gasta un intento.');
+        $this->assertSame('pending', $this->charges($sub)[0]['status']);
+        $this->assertSame(0, $this->notified($user, 'No pudimos cobrar'));
+        $this->assertSame('plus', service('plans')->planFor($user->id)->code, 'Mientras tanto conserva sus beneficios.');
+
+        // Si pasan dos días y el proveedor sigue sin confirmar, se da por no cobrado y se programa el reintento.
+        db_connect()->table('payments')->where('transaction_id', $this->charges($sub)[0]['transaction_id'])->update(['created_at' => now_db(-3 * 86400)]);
+        $this->skipWaiting($sub);
+        $this->assertSame(1, service('billing')->renewDue()['failed']);
+        $this->assertSame('failed', $this->charges($sub)[0]['status']);
+        $this->assertSame(1, $this->fresh($sub)->renewal_attempts);
     }
 
     public function testAChargeLeftPendingByACrashedProcessIsReconciledWithTheProvider(): void

@@ -15,8 +15,8 @@
 
     <?php if (! $paymentsAvailable): ?>
         <div class="mx-auto mt-8 max-w-3xl rounded-2xl border border-warning/40 bg-warning-soft p-4 text-sm" role="status"><?= icon('triangle-exclamation', 'mr-1.5 text-warning') ?>Los pagos aún no están habilitados en este entorno (falta configurar un proveedor de pagos). Puedes explorar los planes, pero la compra no está disponible todavía.</div>
-    <?php elseif (ENVIRONMENT !== 'production' && config('Payments')->driver === 'mock'): ?>
-        <div class="mx-auto mt-8 max-w-3xl rounded-2xl border border-info/40 bg-info-soft p-4 text-sm" role="status"><?= icon('flask', 'mr-1.5 text-info') ?><strong>Modo de prueba:</strong> la pasarela es un sandbox interno. No se realizan cobros reales.</div>
+    <?php elseif (ENVIRONMENT !== 'production' && in_array('mock', service('payments')->enabledProviders(), true)): ?>
+        <div class="mx-auto mt-8 max-w-3xl rounded-2xl border border-info/40 bg-info-soft p-4 text-sm" role="status"><?= icon('flask', 'mr-1.5 text-info') ?><strong>Modo de prueba:</strong> hay una pasarela de prueba (sandbox interno) entre los medios de pago. Esa opción no realiza cobros reales.</div>
     <?php endif; ?>
 
     <div class="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-5 lg:items-stretch">

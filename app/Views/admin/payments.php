@@ -5,8 +5,25 @@
 $statusBadge = ['pending' => ['Pendiente', 'badge-warning'], 'authorized' => ['Autorizado', 'badge-info'], 'paid' => ['Pagado', 'badge-success'], 'failed' => ['Fallido', 'badge-danger'], 'cancelled' => ['Cancelado', 'badge-neutral'], 'refunded' => ['Reembolsado', 'badge-neutral']];
 $purposeLabel = ['subscription' => 'Suscripción', 'credits' => 'Créditos', 'promotion' => 'Promoción', 'other' => 'Otro'];
 ?>
-<?= component('page_header', ['title' => 'Pagos', 'subtitle' => number_es($total) . ' pagos · pasarela: ' . $driver]) ?>
-<?php if ($driver === 'mock'): ?><p class="mb-5 rounded-2xl bg-warning-soft p-4 text-sm text-warning"><?= icon('triangle-exclamation') ?> La pasarela activa es la de <strong>prueba</strong>: no cobra dinero real. Configura un proveedor real antes de salir a producción (ver docs/PAGOS.md).</p><?php endif; ?>
+<?= component('page_header', ['title' => 'Pagos', 'subtitle' => number_es($total) . ' pagos']) ?>
+
+<section class="card mb-6 p-5" aria-labelledby="gw-title">
+    <h2 id="gw-title" class="text-base font-bold">Pasarelas de pago</h2>
+    <p class="mt-1 text-xs text-muted">Un proveedor se ofrece a los clientes solo si está habilitado (<code>payments.driver</code>) y tiene sus credenciales en <code>.env</code>. Guía: docs/PAGOS.md.</p>
+    <div class="table-wrap mt-3"><table class="table">
+        <thead><tr><th>Proveedor</th><th>Estado</th><th>Entorno</th><th>Renovación automática</th><th>Falta en .env</th></tr></thead>
+        <tbody><?php foreach ($providers as $gw): ?>
+            <tr>
+                <td class="font-semibold"><?= esc($gw['label']) ?></td>
+                <td><?php if ($gw['available']): ?><span class="badge-success">Visible para los clientes</span><?php elseif (! $gw['enabled']): ?><span class="badge-neutral">No habilitado</span><?php else: ?><span class="badge-warning">Oculto: faltan credenciales</span><?php endif; ?></td>
+                <td class="text-sm"><?= esc($gw['environment']) ?></td>
+                <td><?= $gw['recurring'] ? '<span class="badge-success">Sí</span>' : '<span class="text-muted">No</span>' ?></td>
+                <td class="font-mono text-xs"><?= $gw['missing'] === [] ? '—' : esc(implode(', ', $gw['missing'])) ?></td>
+            </tr>
+        <?php endforeach; ?></tbody>
+    </table></div>
+    <?php foreach ($providers as $gw): if ($gw['code'] === 'mock' && $gw['available']): ?><p class="mt-3 rounded-xl bg-warning-soft p-3 text-sm text-warning"><?= icon('triangle-exclamation') ?> La pasarela de <strong>prueba</strong> está activa: no cobra dinero real. Quítala de <code>payments.driver</code> antes de salir a producción.</p><?php endif; endforeach; ?>
+</section>
 
 <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <?= component('stat_card', ['label' => 'Cobrado en el período', 'value' => money((float) $totals['paid']), 'icon' => 'sack-dollar', 'hint' => number_es($totals['paid_count']) . ' pagos confirmados']) ?>

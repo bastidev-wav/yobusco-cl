@@ -1,183 +1,200 @@
 # Pagos en YoBusco.cl
 
-YoBusco **no depende de un proveedor de pago único**. Todo lo que cobra (planes, paquetes de créditos) pasa por
-`PaymentService`, que habla con una pasarela a través de `PaymentGatewayInterface`. Hoy hay una pasarela
-**sandbox** para desarrollo y la estructura completa para enchufar Webpay Plus, Flow o Mercado Pago.
+Todo lo que cobra (planes, paquetes de créditos) pasa por `PaymentService`, que habla con una pasarela a través de
+`PaymentGatewayInterface`. Están implementados **tres proveedores reales** (Webpay, Flow y Mercado Pago) más una
+pasarela **sandbox** para desarrollo. **Los tres quedan habilitados, pero cada uno solo se ofrece al cliente si su
+configuración está completa en `.env`**: si faltan las credenciales, su botón simplemente no aparece.
 
-> **Estado honesto**: no hay ningún proveedor real conectado. En desarrollo se usa el sandbox interno (no cobra
-> nada). En producción, mientras no se implemente y configure un adaptador real, los botones de compra se
-> deshabilitan y se muestra un mensaje claro (`GatewayNotConfiguredException`). No hay cobros simulados que
-> parezcan reales.
+> **Qué está probado y qué no.** Cada adaptador se probó contra un proveedor **simulado** (qué pide, cómo firma, cómo
+> interpreta aprobaciones, rechazos, tokens ajenos, montos distintos, caídas y repeticiones) y se contrastó con la
+> documentación oficial de cada proveedor. Lo que solo se puede confirmar con credenciales reales (y por eso hay una
+> *prueba de humo* por proveedor en §4) es la conversación con sus servidores. Haz esa prueba, con los entornos de
+> prueba de cada uno, antes de abrir los pagos.
 
-## 1. Piezas
+## 1. Cómo se decide qué botones aparecen
+
+```
+ payments.driver = webpay,flow,mercadopago     ← proveedores HABILITADOS (lista, en el orden en que se ofrecen)
+        │
+        ▼  se filtra por credenciales completas en .env
+ disponibles = lo que ve el cliente
+```
+
+| Situación | Qué ve el cliente |
+|---|---|
+| Ningún proveedor con credenciales | Aviso «falta configurar un proveedor de pagos» y los botones de compra no funcionan |
+| Un solo proveedor disponible | Va directo al pago, sin preguntar |
+| Varios disponibles | Pantalla **«¿Cómo quieres pagar?»** con un botón por proveedor disponible |
+| Pide renovación automática | Solo los proveedores que pueden guardar su tarjeta (§6) |
+
+El panel **Admin → Pagos** muestra, por proveedor: si está visible para los clientes, el entorno (integración o
+producción), si permite renovación automática y **qué variable de `.env` falta** (sin mostrar nunca las credenciales).
+
+`payments.driver` también sirve para apagar un proveedor sin borrar sus credenciales (quítalo de la lista). Un
+proveedor quitado de la lista deja de ofrecerse para compras nuevas, pero sus webhooks, retornos y cobros recurrentes
+ya existentes siguen funcionando mientras conserve sus credenciales.
+
+## 2. Piezas
 
 | Pieza | Archivo | Responsabilidad |
 |---|---|---|
-| Contrato | `app/Services/Payments/PaymentGatewayInterface.php` | `name()`, `createCheckout()`, `parseNotification()`, `supportsRecurring()` |
-| Contrato recurrente | `app/Services/Payments/RecurringGatewayInterface.php` | `chargeStoredMethod()`, `lookupCharge()`, `removeStoredMethod()` (renovación automática, §7) |
-| Fábrica | `app/Services/Payments/GatewayFactory.php` | Elige el adaptador según `payments.driver`; el `mock` se rechaza en producción |
-| Sandbox | `app/Services/Payments/MockPaymentGateway.php` + `Controllers/Payments.php` | Pantalla local para simular pago aprobado / rechazado (solo si `ENVIRONMENT !== production`) |
-| Servicio | `app/Services/PaymentService.php` | Crea la transacción, liquida (`settle`), procesa webhooks, reembolsa |
-| Config | `app/Config/Payments.php` + `.env` | Driver, secreto de webhook, credenciales por proveedor, IVA |
-| Cobro recurrente | `app/Services/SubscriptionBillingService.php` · `PaymentMethodService.php` | Cobra renovaciones, reintenta rechazos y guarda el token del medio de pago (§7) |
-| Tabla | `payments` | `transaction_id`, `user_id`, `purpose` (`subscription`/`credits`), `provider`, `provider_reference`, `amount`, `status`, `metadata`… |
+| Contrato | `Services/Payments/PaymentGatewayInterface.php` | `name()`, `createCheckout()`, `parseNotification()` (webhook), `supportsRecurring()` |
+| Retorno del navegador | `Services/Payments/BrowserReturnInterface.php` | `handleReturn()`: confirma o consulta al proveedor cuando el cliente vuelve |
+| Cobro recurrente | `Services/Payments/RecurringGatewayInterface.php` | `chargeStoredMethod()`, `lookupCharge()`, `removeStoredMethod()` (§6) |
+| Adaptadores | `WebpayGateway.php` · `FlowGateway.php` · `MercadoPagoGateway.php` · `MockPaymentGateway.php` | Uno por proveedor |
+| Fábrica | `Services/Payments/GatewayFactory.php` | `enabled()` (lista), `available()` (con credenciales), `make()` |
+| Servicio | `Services/PaymentService.php` | Crea la transacción, liquida (`settle`), procesa webhooks y retornos, reembolsa |
+| Controlador | `Controllers/Payments.php` | Retorno, resultado, formulario de Webpay, webhook y sandbox |
+| Selector | `Controllers/Concerns/ChoosesPaymentProvider.php` + `Views/payments/choose.php` | Pantalla «¿Cómo quieres pagar?» |
+| Config | `Config/Payments.php` + `.env` | Lista de proveedores, credenciales, entornos, IVA, reintentos |
+| Cobro recurrente | `SubscriptionBillingService.php` · `PaymentMethodService.php` | Cobra renovaciones, reintenta rechazos y guarda el token del medio de pago (§6) |
+| Tabla | `payments` | `transaction_id`, `provider`, `provider_reference`, `amount`, `status`, `metadata`… |
 
-**Nunca se guardan datos de tarjeta.** El usuario paga en el sitio del proveedor y YoBusco solo recibe el resultado.
+**Nunca se guardan datos de tarjeta.** El cliente paga en el sitio del proveedor y YoBusco solo recibe el resultado.
 
-## 2. Flujo de una compra
+## 3. Flujo de una compra
 
 ```
- Usuario ──► POST /planes/{plan}/suscribir  o  POST /cuenta/creditos/comprar/{paquete}
-                │
+ Cliente ──► POST /planes/{plan}/suscribir  o  POST /cuenta/creditos/comprar/{paquete}
+                │   (si hay varios proveedores: «¿Cómo quieres pagar?» → provider=…)
                 ▼
         PaymentService::start*()
-          1. crea `payments` (status = pending, transaction_id = YB-AAMMDD-XXXXXXXXXX)
+          1. crea `payments` (status = pending, transaction_id = YB-AAMMDD-XXXXXXXXXX, ≤ 26 caracteres)
           2. gateway->createCheckout()  →  { redirect_url, provider_reference }
-          3. redirige al usuario al proveedor (o al sandbox)
+          3. redirige al cliente al sitio del proveedor
                 │
-   usuario paga │                            proveedor ──► POST /pagos/webhook/{proveedor}
-                ▼                                              │ (firma/consulta validada en el adaptador)
-   GET /pagos/retorno/{transaction_id}                         ▼
-   (solo muestra el estado)                       PaymentService::handleNotification()
-                                                               │
-                                                               ▼
-                                            PaymentService::settle()  ← ÚNICO lugar que acredita
-                                              · bloqueo de fila (SELECT … FOR UPDATE)
-                                              · idempotente: si ya está en estado final, no hace nada
-                                              · si el monto notificado ≠ monto esperado → failed
-                                              · paid → activa plan / acredita créditos, auditoría, notificación
+   el cliente   │
+   paga allá    ├──► el proveedor avisa al servidor:  POST /pagos/webhook/{proveedor}     (Flow, Mercado Pago)
+                │        └─ PaymentService::handleNotification()  → el adaptador CONSULTA al proveedor
+                │
+                └──► el navegador vuelve a:  GET|POST /pagos/retorno/{transaction_id}     (sin sesión ni CSRF)
+                         └─ PaymentService::handleReturn() → el adaptador confirma/consulta al proveedor
+                                       │
+                                       ▼
+                       PaymentService::settle()  ← ÚNICO lugar que acredita
+                         · bloqueo de fila (SELECT … FOR UPDATE) e idempotente
+                         · si el monto confirmado ≠ monto esperado → failed
+                         · paid → activa plan / acredita créditos, auditoría, notificación, documento tributario
+                                       │
+                                       ▼
+                       redirige a  GET /pagos/resultado/{transaction_id}  (página con sesión: solo el dueño)
 ```
 
-Puntos importantes:
+Reglas que se cumplen en todos los proveedores:
 
-- **El retorno del navegador nunca acredita**; solo el webhook (o el sandbox en desarrollo) llama a `settle()`.
-- `settle()` es **idempotente y atómico**: reenviar el mismo webhook diez veces acredita una sola vez.
-- Una notificación solo puede liquidar transacciones **creadas con ese mismo proveedor**
-  (`payments.provider` debe coincidir con el `{proveedor}` de la URL).
-- El webhook queda **fuera de CSRF** (lo llama el proveedor, no un navegador) y se protege con la firma/consulta
-  que valida cada adaptador. Cualquier error responde `400` sin revelar detalles.
-- Reembolso (`PaymentService::refund`, desde Admin → Pagos): marca el pago `refunded`, descuenta créditos no usados
-  y cancela la suscripción. **La devolución del dinero ocurre en el proveedor**; hay que ejecutarla allí.
+- **Lo que trae el navegador nunca se cree.** Los parámetros de la URL de retorno (`status=approved`, `token_ws`,
+  `payment_id`…) solo sirven como referencia: el adaptador **confirma o consulta al proveedor con las credenciales del
+  comercio** y verifica que la operación sea la de ESTE pago (orden de compra o referencia externa) y su monto.
+- Un token o identificador de **otra operación se ignora** (el pago sigue pendiente): nadie puede liquidar ni anular
+  un pago ajeno pegando valores en la URL.
+- `settle()` es **idempotente**: recargar la página de retorno, que lleguen el webhook y el retorno a la vez, o que el
+  proveedor reintente, acredita una sola vez.
+- El retorno **no usa la sesión ni CSRF** porque los proveedores vuelven a veces por POST desde otro sitio (donde la
+  cookie de sesión no viaja). Por eso solo confirma con el proveedor y redirige a una página de resultado que sí exige sesión.
+- Una **caída del proveedor al confirmar no da el pago por fallido**: queda pendiente y se puede volver a revisar.
+- El webhook queda fuera de CSRF y solo acepta POST; cualquier error responde `400` sin revelar detalles, y un aviso
+  legítimo que no requiere acción (p. ej. otro tipo de notificación de Mercado Pago) responde `200`.
+- Reembolso (`PaymentService::refund`, desde Admin → Pagos): marca el pago `refunded`, descuenta créditos no usados y
+  cancela la suscripción. **La devolución del dinero ocurre en el panel del proveedor**; hay que ejecutarla allí.
 
-## 3. Configuración (`.env`)
+## 4. Configuración por proveedor
+
+Las credenciales van **solo en `.env`**, nunca en el código ni en el repositorio.
 
 ```ini
-payments.driver        = mock          # mock | webpay | flow | mercadopago
-payments.webhookSecret = <secreto largo y aleatorio>   # php -r "echo bin2hex(random_bytes(32));"
-
-# Credenciales del proveedor elegido (solo en .env, nunca en el código ni en el repositorio)
-# payments.webpayCommerceCode =
-# payments.webpayApiKey       =
-# payments.flowApiKey         =
-# payments.flowSecretKey      =
-# payments.mercadopagoAccessToken =
+payments.driver = webpay,flow,mercadopago      # habilitados, en este orden (agrega ,mock solo en desarrollo)
 ```
 
-`Config\Payments::$providers` indica qué proveedores están implementados (`mock` = sí; el resto = pendiente).
-Admin → Pagos muestra la pasarela activa y, si es la de prueba, una advertencia de que no cobra dinero real.
+### Webpay Plus (Transbank)
 
-> Con `payments.webhookSecret` **vacío** el sandbox acepta notificaciones sin verificar firma (cómodo para
-> desarrollar). Por eso el `mock` jamás se habilita en producción. Define el secreto si expones tu entorno de
-> desarrollo fuera de tu máquina.
+```ini
+payments.webpayCommerceCode = <código de comercio>
+payments.webpayApiKey       = <clave secreta>
+payments.webpayEnvironment  =                  # integration | production (vacío = production si CI_ENVIRONMENT=production)
+```
 
-## 4. Probar en desarrollo (sandbox)
+- **Flujo**: crea la transacción (`POST /transactions`) y envía al cliente a `url?token_ws=<token>`. Al volver
+  (`token_ws`) se **confirma una sola vez** (`PUT /transactions/{token}`) y se exige `response_code = 0` y
+  `status = AUTHORIZED`, el `buy_order` de este pago y el monto confirmado. Webpay **no tiene webhook**.
+- **Abandono**: si el cliente cancela o vence el tiempo, Webpay vuelve con `TBK_TOKEN`/`TBK_ORDEN_COMPRA`/
+  `TBK_ID_SESION` (sin `token_ws`): el pago queda *cancelado* sin consultar nada.
+- **Qué registrar en Transbank**: nada (la URL de retorno se envía en cada transacción: `…/pagos/retorno/{transacción}`).
+- **Desarrollo**: usa las credenciales públicas de **integración** que publica Transbank en su documentación; con
+  `CI_ENVIRONMENT = development` se usa solo el entorno de integración (`webpay3gint.transbank.cl`).
+- **Producción**: Transbank entrega el código de comercio y la clave tras el proceso de validación; pon
+  `payments.webpayEnvironment = production` (o `CI_ENVIRONMENT = production`).
+- **Prueba de humo**: con credenciales de integración, compra un plan con la tarjeta de prueba de Transbank y verifica
+  que el plan se activa, y que cancelar en el formulario deja el pago como *cancelado*.
 
-1. `payments.driver = mock` y `CI_ENVIRONMENT = development`.
-2. Inicia sesión, elige un plan en `/planes` o un paquete en *Cuenta → Créditos*.
-3. Te redirige a `/pagos/sandbox/{transaction_id}`: ahí eliges **Aprobar** o **Rechazar**.
-4. El resultado pasa por el mismo `settle()` que usaría un proveedor real: se activa el plan o se acreditan los
-   créditos, se registra el pago y se envía la notificación/correo de recibo.
+### Flow
 
-Simular el webhook por consola (con `payments.webhookSecret` definido, el cuerpo se firma en `X-YB-Signature`):
+```ini
+payments.flowApiKey      = <apiKey>
+payments.flowSecretKey   = <secretKey>
+payments.flowEnvironment =                      # sandbox | production (vacío = production si CI_ENVIRONMENT=production)
+```
+
+- **Flujo**: `POST payment/create` firmado (HMAC-SHA256 de los parámetros ordenados) → el cliente va a `url?token=<token>`.
+  Flow avisa por POST a `urlConfirmation` (`/pagos/webhook/flow`) y el navegador vuelve por POST a
+  `/pagos/retorno/{transacción}`; en ambos casos se **consulta** `payment/getStatus` y se exige que `commerceOrder` sea
+  el de este pago. Estados de Flow: 1 pendiente · 2 pagada · 3 rechazada · 4 anulada.
+- **Qué registrar en Flow**: nada (las URLs de confirmación y retorno se envían en cada pago). Si tu cuenta pide una
+  IP autorizada, usa la del servidor.
+- **Desarrollo**: cuenta de **sandbox** de Flow (`sandbox.flow.cl`). Para que Flow pueda avisar a tu máquina necesitas
+  una URL pública (un túnel como ngrok); sin ella el retorno del navegador igual confirma el pago.
+- **Prueba de humo**: pago de sandbox aprobado y rechazado, y que el aviso a `/pagos/webhook/flow` llega (se ve en el
+  log y en `payments.status`).
+
+### Mercado Pago
+
+```ini
+payments.mercadopagoAccessToken   = <access token de la aplicación>
+payments.mercadopagoWebhookSecret =             # clave de los webhooks (recomendado)
+```
+
+- **Flujo**: `POST /checkout/preferences` con `external_reference` = nuestra transacción y la URL pública del webhook;
+  el cliente va a `init_point`. Mercado Pago avisa a `/pagos/webhook/mercadopago` (`{type: payment, data: {id}}`);
+  se valida la firma (`x-signature`) y se **consulta** `GET /v1/payments/{id}`. Al volver el cliente
+  (`payment_id`, `status`, `external_reference`) también se consulta el pago: el parámetro `status` de la URL se ignora.
+- **Qué registrar en Mercado Pago**: en *Tus integraciones → Webhooks*, la URL `https://TU-DOMINIO/pagos/webhook/mercadopago`
+  con el evento **Pagos**, y copia la *clave secreta* a `payments.mercadopagoWebhookSecret`. Con la clave definida, un
+  aviso sin firma válida se rechaza.
+- **Importante**: Mercado Pago solo acepta direcciones **públicas con HTTPS** para volver solo y para avisar. En `http://localhost`
+  el pago funciona, pero el cliente debe pulsar «volver al sitio» y no hay aviso por webhook.
+- **Desarrollo**: credenciales de **prueba** (el token empieza con `TEST-`; se usa el enlace de sandbox) y usuarios de
+  prueba de Mercado Pago.
+- **Prueba de humo**: pago aprobado con una tarjeta de prueba, uno rechazado, y *Simular notificación* desde el panel de
+  Mercado Pago hacia tu webhook para comprobar la firma.
+- **Renovación automática**: **no soportada** (§6): este proveedor no ofrece «Renovar automáticamente».
+
+### Pasarela de prueba (sandbox interno)
+
+`payments.driver = mock` (o `webpay,flow,mercadopago,mock`) solo en desarrollo. No cobra nada: muestra una pantalla
+local para simular aprobado o rechazado (y, con renovación automática, elegir una tarjeta de prueba que aprueba o que
+rechaza los cobros). **En producción se rechaza siempre.** Admin → Pagos avisa si está activa.
+
+Simular un webhook de la pasarela de prueba por consola (con `payments.webhookSecret` definido, el cuerpo se firma en
+`X-YB-Signature`):
 
 ```bash
 export SECRET='tu-webhook-secret'
 BODY='{"transaction_id":"YB-261004-XXXXXXXXXX","status":"paid","amount":4990}'
-SIG=$(php -r 'echo hash_hmac("sha256", $argv[1], getenv("SECRET"));' "$BODY")   # SECRET = tu webhookSecret
+SIG=$(php -r 'echo hash_hmac("sha256", $argv[1], getenv("SECRET"));' "$BODY")
 curl -X POST http://localhost:8090/pagos/webhook/mock -H "Content-Type: application/json" -H "X-YB-Signature: $SIG" -d "$BODY"
 ```
 
-> El firmado debe hacerse sobre el JSON **tal como lo reserializa el adaptador** (`JSON_UNESCAPED_UNICODE |
-> JSON_UNESCAPED_SLASHES`); para el payload anterior coincide con el cuerpo enviado.
+## 5. Agregar un cuarto proveedor
 
-## 5. Integrar un proveedor real (paso a paso)
+1. `app/Services/Payments/MiGateway.php` implementando `PaymentGatewayInterface` (y `BrowserReturnInterface` si el cliente
+   vuelve con algo que hay que confirmar, y `RecurringGatewayInterface` si guarda tarjetas). Usa el trait `ProviderHttp`
+   (distingue «el proveedor rechazó» de «no se pudo contactar»).
+2. Sumarlo a `Config\Payments::$providers` (etiqueta y texto de ayuda) y a `GatewayFactory::isConfigured()` / `build()`.
+3. Variables de `.env` en `Config\Payments` y en `.env.example`; la fila en el panel sale sola de `providerStatus()`.
+4. Pruebas con `FakeHttpClient` (`tests/unit/PaymentGatewaysTest.php` es el modelo): aprobado, rechazado, token o referencia
+   de otra operación, monto distinto, repetición del retorno, caída del proveedor y respuestas mal formadas.
 
-Ejemplo con **Webpay Plus (Transbank)**; Flow y Mercado Pago siguen el mismo patrón.
-
-1. **Credenciales**: pide a Transbank el código de comercio y la API key (producción) o usa las de integración
-   publicadas en su documentación para pruebas. Guárdalas en `.env` (`payments.webpayCommerceCode`,
-   `payments.webpayApiKey`). Nunca las pongas en el código.
-
-2. **Crea el adaptador** `app/Services/Payments/WebpayGateway.php`:
-
-   ```php
-   final class WebpayGateway implements PaymentGatewayInterface
-   {
-       public function __construct(private readonly Payments $config) {}
-
-       public function name(): string { return 'webpay'; }
-
-       public function createCheckout(Payment $payment, array $context): array
-       {
-           // POST a la API REST de Webpay Plus (transactions) con:
-           //   buy_order  = $payment->transaction_id
-           //   session_id = (string) $payment->user_id
-           //   amount     = (int) $payment->amount
-           //   return_url = $context['return_url']
-           // Respuesta: token + url. Se redirige al usuario a "{url}?token_ws={token}".
-           // Usa service('curlrequest') con timeout y verifica el HTTP status; ante error lanza excepción
-           // (PaymentService la captura, marca la transacción como failed y muestra un mensaje genérico).
-           return ['redirect_url' => $url . '?token_ws=' . $token, 'provider_reference' => $token];
-       }
-
-       public function parseNotification(array $payload, array $headers = []): array
-       {
-           // Webpay NO envía webhook firmado: al volver el usuario con token_ws se CONSULTA el estado
-           // (PUT/GET transactions/{token}) y se normaliza. Nunca confíes en el parámetro de la URL:
-           // confirma siempre contra la API con tus credenciales.
-           // Devuelve: transaction_id (buy_order), status paid|failed|cancelled|pending,
-           //           provider_reference (token), amount (monto confirmado por Transbank).
-           // Si la consulta falla o no coincide: throw new InvalidNotificationException('…');
-       }
-
-       public function supportsRecurring(): bool { return false; }
-   }
-   ```
-
-3. **Regístralo** en `GatewayFactory::make()`:
-
-   ```php
-   'webpay' => new WebpayGateway($config),   // reemplaza el throw de 'webpay'
-   ```
-
-   Y marca `implemented => true` en `Config\Payments::$providers['webpay']`.
-
-4. **Retorno del navegador**: Webpay redirige al `return_url` con `token_ws`. Como ese retorno es una acción del
-   navegador, haz que `Payments::back()` (o una ruta dedicada `GET /pagos/retorno/webpay`) llame a
-   `PaymentService::handleNotification('webpay', ['token_ws' => …])` y luego muestre el resultado. La
-   confirmación sigue pasando por `settle()` (idempotente), así que si además existe un webhook o el usuario
-   recarga, no se acredita dos veces.
-
-5. **Producción**: `payments.driver = webpay`. El sandbox queda deshabilitado automáticamente.
-
-6. **Pruebas**: agrega un test que use `FakeHttpClient` (ver `tests/_support`) para simular las respuestas de la
-   API de Transbank (aprobado, rechazado, monto distinto, token inválido) y verifique que `settle()` acredita solo
-   en el caso correcto.
-
-### Diferencias por proveedor
-
-| Proveedor | Cómo llega el resultado | Qué validar en `parseNotification()` |
-|---|---|---|
-| **Webpay Plus** | El usuario vuelve con `token_ws`; se consulta la transacción | Confirmar contra la API; `response_code == 0` y `status == AUTHORIZED`; monto y `buy_order` |
-| **Flow** | Webhook `POST urlConfirmation` con `token`; consultar `payment/getStatus` | Firma HMAC-SHA256 (`s`) de los parámetros con `flowSecretKey`; estado `2` = pagado; monto |
-| **Mercado Pago** | Webhook (IPN) con `data.id`; consultar `/v1/payments/{id}` | Cabecera `x-signature` (HMAC con el secreto del webhook) y consulta del pago con el access token; `status == approved`; `external_reference` |
-
-### Suscripciones recurrentes
-
-La renovación automática ya está construida y es **independiente del proveedor**: lo único que debe aportar un
-adaptador real es el contrato `RecurringGatewayInterface` (guardar una tarjeta y cobrarla después). Ver §7.
-Mientras la pasarela activa no lo implemente, la casilla «Renovar automáticamente» no se muestra y la renovación
-sigue siendo manual (el sistema avisa antes de vencer).
+Reglas de oro: **nunca** acreditar según lo que dice el navegador; confirmar siempre con el proveedor; comparar el
+identificador de la operación y el monto; devolver `pending` (no `failed`) si no se pudo confirmar por una caída.
 
 ## 6. Seguridad y cumplimiento
 
@@ -188,12 +205,24 @@ sigue siendo manual (el sistema avisa antes de vencer).
   nota de crédito.
 - Todo movimiento queda en `audit_logs` (`payment_started`, `payment_paid`, `payment_failed`, `payment_refunded`).
 - Conserva `payments.provider_reference` para conciliar con el panel del proveedor.
-- Rota `payments.webhookSecret` y las credenciales si se filtran; cambiarlas no afecta pagos ya liquidados.
+- Rota las credenciales si se filtran; cambiarlas no afecta pagos ya liquidados.
+- La política CSP permite enviar formularios a Transbank solo si Webpay Oneclick está configurado.
 
 ## 7. Renovación automática de planes
 
 El cliente elige **«Renovar automáticamente»** al contratar (casilla desmarcada de antemano) o la activa después en
 *Cuenta → Plan y suscripción*. La puede desactivar cuando quiera; el plan sigue hasta el fin del período pagado.
+
+### Qué proveedores la permiten
+
+| Proveedor | Estado | Cómo |
+|---|---|---|
+| **Flow** | Sí, sin configuración extra | El cliente registra su tarjeta en Flow (`customer/register`); el token guardado es el `customerId`; se cobra con `customer/charge`. Cada registro crea un cliente nuevo en Flow |
+| **Webpay Oneclick** | Sí, **si lo contratas con Transbank** | Es un producto aparte, con su propio código de comercio, clave y tienda hija: `payments.webpayOneclickCommerceCode`, `payments.webpayOneclickApiKey`, `payments.webpayOneclickChildCode`. La inscripción (`inscriptions`) guarda `tbk_user` y se cobra con `authorize`. Sin esas tres variables, Webpay no ofrece renovación automática |
+| **Mercado Pago** | **No** | Guardar una tarjeta exige tokenizarla en el navegador con su SDK (MercadoPago.js) y su modelo de suscripciones lo cobra el propio proveedor, no nosotros |
+
+Con renovación automática el **primer período se cobra al inscribir la tarjeta**: si ese primer cobro falla, la tarjeta
+se elimina del proveedor y no queda guardada.
 
 ### Qué se guarda (y qué no)
 
@@ -222,53 +251,43 @@ tampoco se copia a los metadatos del pago ni llega a las pantallas. Tabla: `paym
 - Los días de reintento son `Config\Payments::$renewalRetryDays` (`[3, 7]`).
 - Mientras se reintenta, el cliente **conserva sus beneficios** (estado `past_due`; tope de seguridad de 10 días) y
   recibe un aviso en cada intento. Si registra una tarjeta nueva, los intentos se reinician y se cobra al tiro.
-- Una **falla de comunicación** con el proveedor no cuenta como intento: se reintenta en una hora y no se alarma al
-  cliente.
 - Se cobra el **precio con el que el cliente se suscribió** (`price_at_signup`), aunque el plan suba de precio.
 - Cancelar la renovación, quitar la tarjeta o un reembolso apagan el cobro automático.
 
 ### Garantías contra cobros dobles
 
-- Cada intento tiene un id único `YBR-<suscripción>-<fecha de vencimiento>-<n.º>` y se prepara con la fila de la
-  suscripción **bloqueada** (`FOR UPDATE`); un cobro «pendiente» vigente impide iniciar otro.
-- Si el proceso se cae entre el cobro y el registro del resultado, el ciclo siguiente **concilia** consultando al
-  proveedor (`lookupCharge`) en vez de volver a cobrar.
-- `settle()` sigue siendo el único lugar que acredita y es idempotente; cada cobro exitoso genera su documento tributario
-  como cualquier otro pago ([`FACTURACION.md`](FACTURACION.md)).
+- Cada intento tiene un id único `YBR-<suscripción>-<fecha de vencimiento>-<n.º>` (≤ 26 caracteres, el límite de
+  Webpay) y se prepara con la fila de la suscripción **bloqueada** (`FOR UPDATE`); un cobro «pendiente» vigente impide
+  iniciar otro.
+- **Una falla de comunicación no se da por cobro fallido**, porque el banco pudo haber aprobado igual (tiempo agotado
+  después de aprobar). El cobro queda *pendiente* y una hora después se **concilia** consultando al proveedor
+  (`lookupCharge`): si cobró, se registra; si no, se reintenta. No gasta un intento ni alarma al cliente.
+- Si el proveedor responde «pendiente de confirmar», tampoco se da por fallido: se espera y se concilia. Pasados dos
+  días sin confirmación se da por no cobrado para no dejar la suscripción trabada.
+- `settle()` sigue siendo el único lugar que acredita y es idempotente; cada cobro exitoso genera su documento
+  tributario como cualquier otro pago ([`FACTURACION.md`](FACTURACION.md)).
 
-### Qué debe implementar un adaptador real
+### Contrato de un adaptador con cobro recurrente
 
 ```php
 interface RecurringGatewayInterface extends PaymentGatewayInterface
 {
-    // Cobra a un medio guardado. Un rechazo (sin fondos, vencida…) NO lanza excepción: devuelve status = failed.
-    // Solo se lanza ante un fallo de comunicación o de configuración (se reintenta más tarde).
+    // Cobra a un medio guardado. Un rechazo NO lanza excepción (status = failed); «aún sin confirmar» es status = pending.
+    // Se lanza ante una falla de comunicación (el cobro pudo haberse hecho: se concilia después).
     public function chargeStoredMethod(string $methodToken, Payment $payment, array $context = []): array;
 
-    // Estado de un cobro ya enviado (para conciliar si el proceso se cayó).
+    // Estado de un cobro ya enviado (para conciliar).
     public function lookupCharge(string $transactionId): array;
 
     // Borra el medio en el proveedor cuando el cliente lo quita.
-    public function removeStoredMethod(string $methodToken): void;
+    public function removeStoredMethod(string $methodToken, int $userId): void;
 }
 ```
 
-El guardado ocurre en `createCheckout()` cuando `$context['save_method']` es `true` (el cliente autoriza la tarjeta
-una vez, en el sitio del proveedor) y el medio guardado vuelve en `parseNotification()` bajo la clave `method`:
-`['token' => …, 'brand' => …, 'last4' => …, 'exp_month' => …, 'exp_year' => …]`. Y `supportsRecurring()` debe
-devolver `true`.
-
-| Proveedor | Guardar la tarjeta | Cobrar sin el cliente |
-|---|---|---|
-| **Webpay Plus Oneclick** | Inscripción (`start` / `finish`) → `tbk_user` | `authorize` con el `tbk_user` |
-| **Flow** | Registro de cliente y tarjeta (`customer/register`) | `customer/charge` |
-| **Mercado Pago** | Tarjeta guardada (`customers/cards`) | Pago con `card_id` (o *preapproval*) |
-
-Pruebas: la pasarela de prueba ya implementa el contrato. En el sandbox, al contratar con renovación automática se
-elige una **tarjeta de prueba** (la que aprueba o la que rechaza los cobros) para ejercitar los reintentos. Para un
-adaptador real usa `FakeHttpClient` y cubre: cobro aprobado, rechazado, caída del proveedor y conciliación.
+El guardado ocurre en `createCheckout()` cuando `$context['save_method']` es `true`; el medio guardado vuelve en el
+retorno del navegador o en la notificación bajo la clave `method`: `['token' => …, 'brand' => …, 'last4' => …]`.
 
 ### Operación
 
 - El cron de `app:maintenance` debe correr al menos cada hora (cada 10 minutos es lo recomendado).
-- Alertas útiles: pagos `YBR-…` en `failed` creciendo, `pending` por más de 15 minutos, suscripciones `past_due`.
+- Alertas útiles: pagos `YBR-…` en `failed` creciendo, `pending` por más de 1 hora, suscripciones `past_due`.

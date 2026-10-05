@@ -86,7 +86,7 @@ class Filters extends BaseFilters
             'invalidchars' => ['except' => ['api/v1/*']],
             // CSRF en todas las peticiones que modifican estado (POST/PUT/PATCH/DELETE). Los
             // webhooks de pago se autentican con firma HMAC del proveedor, y la API v1 con token Bearer: no usan CSRF (no hay cookies).
-            'csrf' => ['except' => ['pagos/webhook/*', 'api/v1/*']],
+            'csrf' => ['except' => ['pagos/webhook/*', 'pagos/retorno/*', 'api/v1/*']],
             'maintenance',
         ],
         'after' => [

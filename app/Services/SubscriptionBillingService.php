@@ -38,6 +38,9 @@ class SubscriptionBillingService
     /** Un cobro "pendiente" más antiguo que esto se concilia con el proveedor. */
     private const STALE_PENDING_SECONDS = 900;
 
+    /** Un cobro que el proveedor sigue sin confirmar después de este tiempo se da por no cobrado (para no quedar trabado). */
+    private const ABANDON_PENDING_SECONDS = 172800;
+
     /**
      * Cobra todas las renovaciones vencidas (la llama app:maintenance).
      *
@@ -135,12 +138,20 @@ class SubscriptionBillingService
         try {
             $result = $gateway->chargeStoredMethod($token, $payment, ['description' => "Plan {$plan->name} · renovación", 'email' => $user?->email, 'reference' => $payment->transaction_id]);
         } catch (Throwable $e) {
-            // No se pudo hablar con el proveedor: no es un rechazo. El intento no cuenta y se repite en una hora.
+            // No se pudo hablar con el proveedor: no es un rechazo, y el cobro PUDO haberse hecho igual (tiempo agotado
+            // después de que el banco aprobó). Por eso NO se da por fallido: queda «pendiente» y el próximo ciclo lo
+            // concilia con el proveedor (lookupCharge) antes de cobrar de nuevo. Evita cobrar dos veces.
             log_message('error', "Cobro {$payment->transaction_id}: sin respuesta del proveedor: " . $e->getMessage());
-            model(PaymentModel::class)->update($payment->id, ['status' => 'failed', 'failure_reason' => 'Sin respuesta de la pasarela']);
             model(SubscriptionModel::class)->update($sub->id, ['status' => 'past_due', 'next_renewal_attempt_at' => now_db(self::OUTAGE_RETRY_SECONDS)]);
 
             return 'error';
+        }
+
+        if ($result['status'] === 'pending') {
+            // El proveedor aún no confirma el cobro (se resuelve de forma asíncrona): se espera y se concilia después.
+            model(SubscriptionModel::class)->update($sub->id, ['status' => 'past_due', 'next_renewal_attempt_at' => now_db(self::STALE_PENDING_SECONDS + 60)]);
+
+            return 'skipped';
         }
 
         if ($result['status'] === 'paid') {
@@ -275,6 +286,14 @@ class SubscriptionBillingService
             $reason = (string) ($result['failure_reason'] ?? 'Cobro no confirmado');
             service('payments')->settle($pending->transaction_id, 'failed', $result['provider_reference'], ['failure' => $reason]);
             $this->scheduleRetry($sub, (int) ($pending->metadata['attempt'] ?? $sub->renewal_attempts + 1), $reason);
+
+            return 'failed';
+        }
+
+        // Sigue sin confirmarse. Pasados dos días se da por no cobrado: así la suscripción no queda trabada para siempre.
+        if ($age > self::ABANDON_PENDING_SECONDS) {
+            service('payments')->settle($pending->transaction_id, 'failed', null, ['failure' => 'El proveedor no confirmó el cobro']);
+            $this->scheduleRetry($sub, (int) ($pending->metadata['attempt'] ?? $sub->renewal_attempts + 1), 'El proveedor no confirmó el cobro');
 
             return 'failed';
         }
