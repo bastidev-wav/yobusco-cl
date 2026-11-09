@@ -17,6 +17,6 @@
     "alpinejs": "^3.14.9",
     "axe-core": "^4.13.0",
     "leaflet": "^1.9.4",
-    "tailwindcss": "^4.1.0"
+    "tailwindcss": "^4.3.5"
   }
 }
